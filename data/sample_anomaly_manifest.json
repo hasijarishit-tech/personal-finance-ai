@@ -1,0 +1,104 @@
+[
+  {
+    "date": "2026-09-27",
+    "time": "13:05",
+    "merchant": "Myntra",
+    "amount": 6499
+  },
+  {
+    "date": "2026-09-27",
+    "time": "13:40",
+    "merchant": "Flipkart",
+    "amount": 7999
+  },
+  {
+    "date": "2026-09-27",
+    "time": "14:25",
+    "merchant": "Myntra",
+    "amount": 5299
+  },
+  {
+    "date": "2026-09-27",
+    "time": "15:10",
+    "merchant": "Amazon",
+    "amount": 4799
+  },
+  {
+    "date": "2026-10-05",
+    "time": "16:20",
+    "merchant": "Amazon",
+    "amount": 54999
+  },
+  {
+    "date": "2026-10-14",
+    "time": "23:41",
+    "merchant": "ATM WDL KORAMANGALA",
+    "amount": 40000
+  },
+  {
+    "date": "2026-10-22",
+    "time": "14:05",
+    "merchant": "Swiggy",
+    "amount": 486
+  },
+  {
+    "date": "2026-10-22",
+    "time": "14:08",
+    "merchant": "Swiggy",
+    "amount": 486
+  },
+  {
+    "date": "2026-10-30",
+    "time": "01:31",
+    "merchant": "PREMIUM VPN SERVICES",
+    "amount": 2499
+  },
+  {
+    "date": "2026-11-05",
+    "time": "03:15",
+    "merchant": "NETFLIX.COM",
+    "amount": 1799
+  },
+  {
+    "date": "2026-11-09",
+    "time": "02:47",
+    "merchant": "XYZ Store",
+    "amount": 8999
+  },
+  {
+    "date": "2026-11-11",
+    "time": "03:12",
+    "merchant": "Luxe Jewellers Dubai",
+    "amount": 64500
+  },
+  {
+    "date": "2026-11-12",
+    "time": "04:02",
+    "merchant": "QuickPay Global",
+    "amount": 1
+  },
+  {
+    "date": "2026-11-12",
+    "time": "04:03",
+    "merchant": "QuickPay Global",
+    "amount": 10
+  },
+  {
+    "date": "2026-11-12",
+    "time": "04:05",
+    "merchant": "QuickPay Global",
+    "amount": 49
+  },
+  {
+    "date": "2026-11-12",
+    "time": "04:06",
+    "merchant": "QuickPay Global",
+    "amount": 4999
+  },
+  {
+    "date": "2026-11-13",
+    "time": "00:52",
+    "merchant": "CryptoSwift Exchange",
+    "amount": 25000
+  }
+]
