@@ -10,7 +10,8 @@ export function FeedbackButtons({ id, onDone, size = "md" }: { id: number; onDon
     setBusy(action);
     try {
       const r = await api.feedback(id, action);
-      toast(r.message, "success");
+      const extra = r.rescored.changed ? ` ${r.rescored.changed} other transaction${r.rescored.changed > 1 ? "s were" : " was"} re-scored (${r.rescored.lowered} lower, ${r.rescored.raised} higher).` : "";
+      toast(`${r.message}${extra}`, "success");
       refresh();
       onDone?.(r.transaction);
     } catch (e) {

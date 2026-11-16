@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..db.models import FeedbackEvent, Transaction
+from ..db import repository as repo
 from .pipeline import RiskPipeline
 
 ACTIONS = {"this_was_me", "not_recognised", "review_later"}
@@ -33,7 +34,19 @@ def apply_feedback(session: Session, txn_id: int, action: str, user_id: str = co
     t.feedback_at = datetime.utcnow()
     session.add(FeedbackEvent(user_id=user_id, transaction_id=t.id, merchant=t.merchant, action=action))
     session.commit()
+    before = {r.id: (r.risk_score or 0) for r in repo.all_transactions(session, user_id)}
     # Re-run the chronological pass so the profile reflects the decision.
     RiskPipeline(session, user_id).rescore_all()
     session.refresh(t)
-    return {"message": MESSAGES[action].format(m=t.merchant), "transaction_id": t.id, "action": action}
+    after = {r.id: (r.risk_score or 0) for r in repo.all_transactions(session, user_id)}
+    moved = [(i, after[i] - before.get(i, 0)) for i in after if i != t.id and abs(after[i] - before.get(i, 0)) >= 5]
+    learned = {
+        "this_was_me": [f"{t.merchant} is now a trusted merchant", f"This {t.category} transaction ({t.amount:,.0f}) is part of your normal amounts, categories and hours"],
+        "not_recognised": [f"{t.merchant} is on your watch list", "Kept out of your normal behaviour and stored as a high-risk example",
+                           f"Future {t.category} transactions with a similar amount/place/time score higher"],
+        "review_later": ["Left unresolved \u2014 not counted as normal behaviour"],
+    }[action]
+    return {
+        "message": MESSAGES[action].format(m=t.merchant), "transaction_id": t.id, "action": action, "learned": learned,
+        "rescored": {"changed": len(moved), "lowered": sum(1 for _, d in moved if d < 0), "raised": sum(1 for _, d in moved if d > 0)},
+    }

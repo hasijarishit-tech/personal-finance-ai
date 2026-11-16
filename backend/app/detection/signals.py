@@ -157,22 +157,27 @@ def velocity_signal(p: BehaviouralProfile, t: Txn) -> Signal:
         reasons.append(Reason("BURST", "velocity",
                               f"{n30 + 1} transactions within 30 minutes (you rarely make more than {int(max(typical, 1)) + 1})", burst))
 
-    # (b) near-duplicate: same merchant, ~same amount, shortly before
+    # (b) near-duplicate: same merchant, ~same amount, shortly before; category/description agreement raises confidence
     dup = 0.0
     dup_gap = None
-    for ts, m, a, _c in p.recent:
-        if m == t.merchant and abs(a - t.amount) <= 0.02 * max(t.amount, 1) and ts <= t.ts:
-            gap = (t.ts - ts).total_seconds() / 60.0
+    dup_id = None
+    for r in p.recent:
+        if r.merchant == t.merchant and abs(r.amount - t.amount) <= 0.02 * max(t.amount, 1) and r.ts <= t.ts:
+            gap = (t.ts - r.ts).total_seconds() / 60.0
             if gap <= 15:
-                s = 0.95
+                s_ = 0.95
             elif gap <= 120:
-                s = 0.7
+                s_ = 0.7
             elif gap <= 24 * 60 and t.amount >= 0.5 * max(p.median_amount(), 1):
-                s = 0.3
+                s_ = 0.3
             else:
                 continue
-            if s > dup:
-                dup, dup_gap = s, gap
+            if r.category != t.category:
+                s_ *= 0.85
+            if r.description and t.description and r.description.strip().lower() != t.description.strip().lower():
+                s_ *= 0.85  # same merchant+amount but a different narrative: less likely a repeat
+            if s_ > dup:
+                dup, dup_gap, dup_id = s_, gap, r.id
     if dup > 0:
         mins = int(round(dup_gap or 0))
         when = f"{mins} minute{'s' if mins != 1 else ''}" if mins < 120 else f"{mins // 60} hours"
@@ -184,7 +189,7 @@ def velocity_signal(p: BehaviouralProfile, t: Txn) -> Signal:
     if len(p.daily_counts) >= 15:
         counts = np.array(list(p.daily_counts.values()), dtype=float)
         mean, std = counts.mean(), counts.std()
-        today = sum(1 for r in p.recent if r[0].date() == t.ts.date()) + 1
+        today = sum(1 for r in p.recent if r.ts.date() == t.ts.date()) + 1
         z = (today - mean) / max(std, 0.75)
         daily = clip((z - 1.5) / 2.5)
         if daily > 0.3:
@@ -192,7 +197,8 @@ def velocity_signal(p: BehaviouralProfile, t: Txn) -> Signal:
                                   f"{today} transactions today vs about {mean:.1f} on a typical active day", daily))
 
     score = 1.0 - (1.0 - burst) * (1.0 - dup) * (1.0 - daily)
-    return Signal("velocity", clip(score), {"burst_30m": n30, "burst": round(burst, 3), "duplicate": round(dup, 3), "daily_spike": round(daily, 3)}, reasons)
+    return Signal("velocity", clip(score), {"burst_30m": n30, "burst": round(burst, 3), "duplicate": round(dup, 3),
+                                             "duplicate_of": dup_id, "daily_spike": round(daily, 3)}, reasons)
 
 
 # ------------------------------------------------------------- 6. deviation
@@ -274,13 +280,66 @@ def deviation_signal(p: BehaviouralProfile, t: Txn) -> Signal:
     if len(hist_days) >= 8:
         p95 = float(np.percentile(hist_days, 95))
         window = t.ts - timedelta(hours=24)
-        total24 = sum(a for ts, _m, a, c in p.recent if c == t.category and window < ts <= t.ts) + t.amount
+        total24 = sum(r.amount for r in p.recent if r.category == t.category and window < r.ts <= t.ts) + t.amount
         r = total24 / max(p95, 1.0)
         catday = clip((r - 2.0) / 3.0) * _gate(t.amount / total24, 0.15)
         if catday > 0.25:
             reasons.append(Reason("CATEGORY_DAILY_SPIKE", "deviation",
                                   f"{inr(total24)} spent on {t.category} in the last 24 hours \u2014 {ratio_label(r)} your heaviest typical days", catday))
     subs["category_24h"] = catday
+
+    # (e2) overall 24h spend vs the user's heaviest typical days (skips fixed recurring charges)
+    dayspend = 0.0
+    repeat_known = any(abs(a - t.amount) <= 0.10 * t.amount for a in p.merch_amounts.get(t.merchant, [])) and len(p.merch_amounts.get(t.merchant, [])) >= 3
+    if len(p.daily_spend) >= 20 and not repeat_known:
+        p95d = float(np.percentile(list(p.daily_spend.values()), 95))
+        tot_day = sum(r.amount for r in p.recent if t.ts - timedelta(hours=24) < r.ts <= t.ts) + t.amount
+        r_ = tot_day / max(p95d, 1.0)
+        dayspend = clip((r_ - 1.5) / 3.0) * _gate(t.amount / tot_day, 0.2)
+        if dayspend > 0.25:
+            reasons.append(Reason("DAILY_SPEND_SPIKE", "deviation",
+                                  f"{inr(tot_day)} spent in the last 24 hours \u2014 {ratio_label(r_)} your heaviest typical days", dayspend))
+    subs["daily_spend_24h"] = dayspend
+
+    # (e3) this merchant's spend this month vs its normal month
+    merchspike = 0.0
+    mm = p.merch_month_spend.get(t.merchant, {})
+    hist_m = [v for k, v in mm.items() if k < mk and v > 0]
+    if len(hist_m) >= 3 and not repeat_known:
+        cur = mm.get(mk, 0.0) + t.amount
+        mean_m, std_m = float(np.mean(hist_m)), float(np.std(hist_m))
+        z = (cur - mean_m) / max(std_m, 0.25 * mean_m)
+        merchspike = clip((z - 1.5) / 3.0) * _gate(t.amount / cur, 0.25)
+        if merchspike > 0.25:
+            reasons.append(Reason("MERCHANT_SPEND_SPIKE", "deviation",
+                                  f"Spending at {t.merchant} this month ({inr(cur)}) is {ratio_label(cur / mean_m)} your normal monthly amount there", merchspike))
+    subs["merchant_month"] = merchspike
+
+    # (e4) learned from feedback: similar to something the user said they don't recognise
+    similar = 0.0
+    best = None
+    for ex in p.reported_examples:
+        sc = 0.0
+        same_cat = ex["category"] == t.category
+        same_loc = bool(ex.get("location")) and ex.get("location") == t.location
+        near_hour = ex.get("hour") is not None and t.has_time and min(abs(ex["hour"] - t.ts.hour), 24 - abs(ex["hour"] - t.ts.hour)) <= 2
+        ratio = t.amount / max(ex["amount"], 1.0)
+        amt_close = 0.5 <= ratio <= 2.0
+        if same_cat:
+            sc += 0.35
+        if same_loc:
+            sc += 0.25
+        if near_hour:
+            sc += 0.15
+        if amt_close:
+            sc += 0.25
+        if same_cat and sc >= 0.6 and sc > similar:
+            similar, best = sc, ex
+    if best is not None:
+        similar = clip(similar)
+        reasons.append(Reason("SIMILAR_TO_REPORTED", "deviation",
+                              f"Resembles a transaction you reported as not recognised ({best['merchant']}, {inr(best['amount'])})", similar))
+    subs["similar_to_reported"] = similar
 
     # (f) location
     loc = 0.0

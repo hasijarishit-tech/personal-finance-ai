@@ -16,12 +16,23 @@ import bisect
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import numpy as np
 
 # Payment channels that legitimately happen at any hour (mandates, standing instructions)
 NON_INTERACTIVE_TYPES = {"Auto-debit", "Transfer", "Cheque"}
+
+
+class Recent(NamedTuple):
+    """A debit seen in the last 48h (trusted or not) - used by velocity and pattern logic."""
+
+    ts: datetime
+    merchant: str
+    amount: float
+    category: str
+    description: str = ""
+    id: Optional[int] = None
 
 
 @dataclass
@@ -35,6 +46,8 @@ class Txn:
     txn_type: str = "Other"
     location: Optional[str] = None
     has_time: bool = True
+    description: str = ""
+    id: Optional[int] = None
 
     @property
     def month_key(self) -> str:
@@ -73,7 +86,7 @@ class BehaviouralProfile:
         self.n_located = 0
 
         # velocity
-        self.recent: List[Tuple[datetime, str, float, str]] = []  # (ts, merchant, amount, category) all debits, last 48h
+        self.recent: List[Recent] = []  # all debits, last 48h
         self.burst_hist: List[int] = []
         self.daily_counts: Counter = Counter()
 
@@ -83,6 +96,15 @@ class BehaviouralProfile:
         self.trusted_amt: List[float] = []
         self.trusted_cum: List[float] = [0.0]  # prefix sums for 7-day window
 
+        # V2: richer behavioural state
+        self.dow_counts = np.zeros(7)
+        self.dow_spend = np.zeros(7)
+        self.daily_spend: Dict[Any, float] = defaultdict(float)
+        self.hour_bucket: Dict[Tuple[Any, int], List[float]] = defaultdict(lambda: [0, 0.0])  # (date, hour) -> [count, amount]
+        self.merch_month_spend: Dict[str, Dict[str, float]] = defaultdict(lambda: defaultdict(float))  # merchant -> month -> amount
+        self.reported_examples: List[Dict[str, Any]] = []  # transactions the user said they don't recognise
+        self.n_verified = 0
+
     # ----------------------------------------------------------------- update
     def burst_count(self, ts: datetime, minutes: int = 30) -> int:
         cutoff = ts - timedelta(minutes=minutes)
@@ -91,7 +113,7 @@ class BehaviouralProfile:
     def update(self, t: Txn, trusted: bool = True, user_verified: bool = False, reported: bool = False) -> None:
         """Fold one *debit* into the profile. ``trusted=False`` quarantines it."""
         burst = self.burst_count(t.ts)
-        self.recent.append((t.ts, t.merchant, t.amount, t.category))
+        self.recent.append(Recent(t.ts, t.merchant, t.amount, t.category, t.description or "", t.id))
         cutoff = t.ts - timedelta(hours=48)
         if self.recent and self.recent[0][0] < cutoff:
             self.recent = [r for r in self.recent if r[0] >= cutoff]
@@ -104,8 +126,14 @@ class BehaviouralProfile:
 
         if reported:
             self.merch_reported.add(t.merchant)
+            self.reported_examples.append({
+                "merchant": t.merchant, "category": t.category, "amount": t.amount, "hour": t.ts.hour if t.has_time else None,
+                "location": t.location, "ts": t.ts.isoformat(),
+            })
+            self.reported_examples = self.reported_examples[-50:]
             return
         if user_verified:
+            self.n_verified += 1
             self.merch_user_trusted.add(t.merchant)
             self.merch_reported.discard(t.merchant)
             trusted = True
@@ -131,6 +159,14 @@ class BehaviouralProfile:
             self.loc_counts[t.location] += 1
             self.n_located += 1
         self.month_txns[t.month_key].append((t.ts.day, t.amount, t.category, t.merchant))
+        self.dow_counts[t.ts.weekday()] += 1
+        self.dow_spend[t.ts.weekday()] += t.amount
+        self.daily_spend[t.ts.date()] += t.amount
+        self.merch_month_spend[t.merchant][t.month_key] += t.amount
+        if t.has_time:
+            b = self.hour_bucket[(t.ts.date(), t.ts.hour)]
+            b[0] += 1
+            b[1] += t.amount
         self.trusted_ts.append(t.ts)
         self.trusted_amt.append(t.amount)
         self.trusted_cum.append(self.trusted_cum[-1] + t.amount)
@@ -194,7 +230,7 @@ class BehaviouralProfile:
                 "first_seen": self.merch_first_ts[m].date().isoformat(),
             })
         th = self.typical_hours()
-        return {
+        out = {
             "ready": True,
             "n_transactions": self.n_debits,
             "n_merchants": len(self.merch_trusted),
@@ -220,3 +256,68 @@ class BehaviouralProfile:
             "watched_merchants": sorted(self.merch_reported),
             "locations": [{"location": l, "count": int(c)} for l, c in self.loc_counts.most_common(8)],
         }
+        out.update(self._v2_summary(arr, total, monthly_totals))
+        return out
+
+    def _v2_summary(self, arr: np.ndarray, total: float, monthly_totals: Dict[str, float]) -> Dict[str, Any]:
+        """Temporal, velocity, merchant-recency and category-period metrics."""
+        dow_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        n_wd, n_we = float(self.dow_counts[:5].sum()), float(self.dow_counts[5:].sum())
+        s_wd, s_we = float(self.dow_spend[:5].sum()), float(self.dow_spend[5:].sum())
+        daily = np.array(list(self.daily_spend.values())) if self.daily_spend else np.array([0.0])
+        # velocity: busiest hours the user has ever had
+        hb = list(self.hour_bucket.values())
+        hb_counts = np.array([b[0] for b in hb]) if hb else np.array([0])
+        hb_amts = np.array([b[1] for b in hb]) if hb else np.array([0.0])
+        # weekly spend
+        weekly: Dict[str, float] = defaultdict(float)
+        for d, a in self.daily_spend.items():
+            iso = d.isocalendar()
+            weekly[f"{iso[0]}-W{iso[1]:02d}"] += a
+        wk = np.array(list(weekly.values())) if weekly else np.array([0.0])
+        # merchant recency (relative to the latest transaction we know about)
+        ref = self.last_ts or datetime.utcnow()
+        recency = []
+        for m, n in self.merch_trusted.most_common(15):
+            recency.append({
+                "merchant": m, "count": int(n),
+                "days_since_first": (ref - self.merch_first_ts[m]).days,
+                "days_since_last": (ref - self.merch_last_ts[m]).days,
+                "average": round(float(np.mean(self.merch_amounts[m])), 2),
+            })
+        new_30 = [m for m, ts in self.merch_first_ts.items() if (ref - ts).days <= 30 and self.merch_trusted.get(m, 0) > 0
+                  and (ref - (self.first_ts or ref)).days > 30]
+        cat_periods = {}
+        months = [m for m, rows in self.month_txns.items() if len(rows) >= 10]
+        for c in list(self.cat_count)[:20]:
+            per_month = [sum(a for _d, a, cc, _m in self.month_txns[m] if cc == c) for m in months]
+            cat_periods[c] = {
+                "avg_monthly": round(float(np.mean(per_month)), 2) if per_month else 0.0,
+                "avg_weekly": round(float(sum(self.cat_amounts[c])) / max(self.span_days() / 7, 1), 2),
+                "avg_daily": round(float(sum(self.cat_amounts[c])) / max(len(self.daily_spend), 1), 2),
+            }
+        return {
+            "daily_spend": {"mean": round(float(daily.mean()), 2), "median": round(float(np.median(daily)), 2),
+                            "p95": round(float(np.percentile(daily, 95)), 2), "std": round(float(daily.std()), 2)},
+            "weekly_spend": {"mean": round(float(wk.mean()), 2), "std": round(float(wk.std()), 2)},
+            "monthly_spend": {m: round(v, 2) for m, v in sorted(monthly_totals.items())},
+            "weekday_pattern": {
+                "labels": dow_names, "counts": [int(x) for x in self.dow_counts], "spend": [round(float(x), 2) for x in self.dow_spend],
+                "weekday_avg_txn": round(s_wd / n_wd, 2) if n_wd else 0, "weekend_avg_txn": round(s_we / n_we, 2) if n_we else 0,
+                "weekend_share_of_txns": round(n_we / (n_wd + n_we), 3) if (n_wd + n_we) else 0,
+                "weekend_share_of_spend": round(s_we / (s_wd + s_we), 3) if (s_wd + s_we) else 0,
+                "normal_days": [dow_names[i] for i in range(7) if self.dow_counts[i] >= 0.08 * max(self.dow_counts.sum(), 1)],
+            },
+            "velocity": {
+                "txns_per_hour_p95": float(np.percentile(hb_counts, 95)), "txns_per_hour_max": int(hb_counts.max()),
+                "spend_per_hour_p95": round(float(np.percentile(hb_amts, 95)), 2),
+                "typical_burst_30m": float(np.percentile(self.burst_hist, 95)) if len(self.burst_hist) >= 20 else 1.0,
+                "txns_per_day_mean": round(self.n_debits / max(len(self.daily_spend), 1), 2),
+            },
+            "merchant_recency": recency,
+            "new_merchants_last_30d": len(new_30),
+            "category_periods": cat_periods,
+            "feedback": {"confirmed_by_user": self.n_verified, "reported_examples": len(self.reported_examples),
+                         "watched_merchants": len(self.merch_reported)},
+        }
+

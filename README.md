@@ -1,20 +1,43 @@
-# Personal Finance AI
+# Personal Finance AI (V2)
 
-A personal financial-intelligence and **behavioural anomaly detection** MVP.
+An intelligent personal financial monitoring system that **learns one person's normal financial behaviour** and
+continuously flags unusual transactions, possible fraud, spending anomalies and financial-health risks.
 
-> *Don't just detect generic fraud. Detect behaviour that is unusual for this specific user.*
+> Generic fraud detection asks *"does this look fraudulent?"* &nbsp;·&nbsp; Personal Finance AI asks *"does this look unusual for **this person**?"*
 
-Upload a bank/card CSV (or use the bundled sample), and the app learns **your** normal spending, scores every
-transaction 0–100 against **your own** baseline, explains *why* anything looks unusual, and lets you teach it with
-one tap ("This was me" / "I don't recognise this"). It never claims to confirm fraud — it says
-**"potentially suspicious"**.
+It never claims a transaction is definitely fraud. Everything is worded **unusual / suspicious / potential fraud / elevated risk**
+and every score comes with the reasons behind it.
 
 | | |
 |---|---|
 | **Frontend** | React 18 + TypeScript, Tailwind CSS 4, Recharts, Vite |
-| **Backend** | Python 3.9+, FastAPI, SQLAlchemy 2 (SQLite → PostgreSQL ready) |
-| **Data / ML** | pandas, NumPy, scikit-learn (Isolation Forest); optional XGBoost / Random Forest when labels exist |
-| **Tests** | pytest — 139 tests (ingestion, normalisation, features, scoring, anomaly detection, API, edge cases) |
+| **Backend** | Python 3.9+, FastAPI, SQLAlchemy 2 (SQLite → PostgreSQL ready), versioned migrations |
+| **Data / ML** | pandas, NumPy, scikit-learn (Isolation Forest), NetworkX; optional XGBoost / Random Forest when labels exist |
+| **Tests** | pytest — 200+ tests (ingestion, normalisation, features, behavioural profile, every signal, patterns, risk scoring, feedback loop, real-time pipeline, alerts, monitoring, health, network, assistant, API, edge cases) |
+
+## What's new in V2
+
+* **Persistent behavioural profile** — spending (mean/median/std/percentiles), daily/weekly/monthly patterns, weekday vs weekend,
+  normal hours and days, velocity (per hour / per day / bursts), merchant recency (time since first/last), per-category norms. Stored in `behavioural_profiles`.
+* **Stronger risk engine** — robust amount anomaly (median/MAD/percentiles), merchant novelty, category and time anomalies, velocity,
+  **duplicate detection** (merchant + amount + time + category + description), **spending-spike detection** (daily, category, merchant, weekly, monthly pace). Same state ⇒ same score.
+* **Adaptive feedback loop** — *This was me* teaches the baseline; *I don't recognise this* keeps the transaction as a high-risk example and raises the risk of *similar* future activity; *Review later* stays unresolved.
+* **Real-time engine** — event pipeline *Validation → Normalisation → Feature engineering → Behavioural analysis → Risk engine → Alert engine → Dashboard* with a per-stage trace shown in the UI.
+* **Live monitoring** — Start / Pause / Resume a simulated feed, instant popup alerts for High/Critical, live feed and dashboard updates.
+* **Pattern alerts** — rapid transactions, sudden spending bursts, new-merchant bursts, category shifts, duplicate charges.
+* **Network analysis (NetworkX)** — top counterparties, repeated transfers, round trips, unusual new payees, location hubs.
+* **Financial Health Score (0–100)** — separate from fraud risk, fully explainable.
+* **Model monitoring** — volume, alerts, high-risk %, average score, distribution, false-positive and confirmed-suspicious feedback, precision, latency.
+* **Assistant V2** — answers from structured data: highest-risk transactions, *why was this flagged*, similar suspicious history, new merchants, normal spending, behaviour change, subscription price rises, category increases, financial health.
+* **Dashboard redesign** — answers four questions: *How am I doing? Is anything suspicious? What's happening now? What changed?*
+
+## Product walkthrough
+
+1. **Add data** → upload a bank/card CSV, or load the sample.
+2. **Dashboard** → health score, spending, income, net cash flow, savings rate; active alerts, high-risk transactions, risk trend; live status; what changed.
+3. **Live monitoring** → *Start live monitoring*; each simulated transaction is scored immediately and risky ones pop up with **This was me / I don't recognise this**.
+4. **Transaction detail** (click any row) → behaviour comparison (`₹8,999` vs your normal `₹520`, `+1631%`), every risk factor with points, similar past transactions, pipeline trace, feedback buttons.
+5. **Review** → transaction alerts and pattern alerts. **My profile** → what the system learned. **Model monitoring** → how the engine is behaving. **Assistant** → ask questions.
 
 ## Quick start
 
@@ -46,19 +69,79 @@ cd frontend && npm install && npm run dev
 
 Run the tests: `make test` (or `cd backend && python -m pytest`).
 
-## Trying the full workflow
+## Architecture
 
-1. **Add data** → upload your own CSV, or *Load sample dataset*. Columns are auto-detected (`Date`, `Narration/Merchant`,
-   `Amount` *or* `Debit`/`Credit`, optional time/type/category/location). `₹`, commas, `Cr/Dr`, `dd/mm/yyyy` are all handled;
-   bad rows are reported with the reason instead of silently dropped.
-2. **Dashboard** → spending, income, cash flow, risk score, categories, merchants, subscriptions, risk trend, top alert reasons.
-3. **Review** → each flagged transaction shows its score and reasons. Press *This was me*, *I don't recognise this*, or
-   *Review later*. The decision feeds back into your behavioural profile and re-scores your history.
-4. **Simulate transaction** (button top-right) → enter merchant/amount/date/category and get an instant, explained risk
-   assessment. Presets reproduce the demo cases (e.g. `XYZ Store ₹8,999 at 2:47 AM`). The *Live stream* tab simulates a bank
-   pushing transactions in real time.
-5. **Assistant** → ask "Why did I spend more this month?", "Show me suspicious transactions", "Do I have recurring subscriptions?"…
-6. **My profile** → see exactly what the system learned about you. **Methodology** → change the scoring weights live.
+```
+Data Source  (CSV · manual entry · simulated stream · [future] API / webhook)
+    ↓
+Transaction Ingestion      ingestion/service.py       event-oriented, idempotent
+    ↓
+Validation                 ingestion/validation.py    schema checks; refuses credentials (PIN/CVV/OTP/password/token)
+    ↓
+Normalisation              ingestion/normaliser.py    merchant clean-up, categories, payment types
+    ↓
+Feature Engineering        features/engineering.py    point-in-time features for ML
+    ↓
+Behavioural Profile        detection/profile.py       persistent personal baseline (no look-ahead)
+    ↓
+Risk Engine                detection/signals.py + engine.py + patterns.py + ml/isolation_forest.py
+    ↓
+Alert Engine               services/alert_engine.py   transaction alerts (High/Critical) + pattern alerts
+    ↓
+Database                   transactions · alerts · behavioural_profiles · subscriptions · feedback_events · engine_runs
+    ↓
+Dashboard / AI Assistant   api/routes.py · services/dashboard.py · services/assistant.py · frontend/
+```
+
+Full detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Starting-point review of the V1 code: [docs/TECHNICAL_ASSESSMENT.md](docs/TECHNICAL_ASSESSMENT.md).
+
+## Fraud detection methodology (summary)
+
+* **Behavioural baseline** — an incremental profile of *your* trusted transactions. Unusual transactions you haven't confirmed are *quarantined*:
+  remembered, but not allowed to make themselves look normal.
+* **Statistical anomaly detection** — robust z-scores on log amounts (median / MAD), percentile thresholds, rolling windows,
+  same-day-of-month spending pace, per-category and per-merchant history. Averages alone are never used for amounts.
+* **Isolation Forest** — an unsupervised cross-check on point-in-time features. It can only *raise* a score slightly; the rules stay primary and explainable.
+  Supervised models (XGBoost/Random Forest) are used only if labels exist — a personal CSV has none.
+* **Risk score (0–100)** — `weighted = Σ wᵢ·sᵢ` over six signals (default 20/20/15/10/15/20, configurable), calibrated by `100·(1−(1−weighted)^k)`,
+  dampened while the baseline is still learning, with escalation floors for very strong single signals. Deterministic: same behavioural state ⇒ same score.
+  Levels: **0–30 Low · 31–60 Medium · 61–80 High · 81–100 Critical**; High and Critical raise an alert.
+* **Feedback loop** — see below. **Explainability** — every score stores reasons (with codes) and per-factor points that sum to the score:
+
+  ```
+  Risk Score: 65/100        New merchant +29 · Category anomaly +22 · Time anomaly +14 · …   Total 65
+  ```
+
+Details and formulas: [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
+
+### Feedback loop — how the system learns
+
+| You press | Immediate effect | Effect on the baseline / future scores |
+|---|---|---|
+| **This was me** | status *Confirmed by you*; alert resolved | transaction joins the baseline (amounts, category, hours, location); merchant becomes trusted; similar legitimate transactions score lower |
+| **I don't recognise this** | status *Not recognised*; alert resolved | kept **out** of the baseline; merchant put on a watch list; stored as a high-risk example — later transactions with a similar category + place/time/amount get `SIMILAR_TO_REPORTED` risk |
+| **Review later** | stays in the queue | not counted as normal until you decide |
+
+After every decision the whole history is re-scored chronologically so the profile reflects it, and the response says what was learned and how many other
+transactions moved. All decisions are kept in `feedback_events` as labelled data that could later train a supervised model (`GET /api/ml/status` shows readiness).
+
+## Real-time architecture
+
+The MVP has no bank connection. A *simulated* feed (`POST /api/stream/next`) and manual entry (`POST /api/transactions/simulate`) emit the same event shape as
+`POST /api/ingest/events`. Each event runs the pipeline above and returns the risk score, reasons, any alerts created and per-stage timings
+(typically 10–40 ms). The UI polls the simulator every ~7 s so the dashboard, feed and alert popups update continuously.
+
+**How a legitimate financial API could connect later:** implement a `TransactionSource` (`ingestion/sources.py`) for the provider — a webhook route, a Kafka/SQS consumer,
+or an Account-Aggregator-style poller — that yields events with `date, amount, merchant, direction, id …`. Nothing downstream changes. Provider tokens belong in the
+deployment's secret store; this app has no code path that accepts credentials, and refuses payloads that contain them.
+
+## Limitations
+
+* **It detects anomalies, not confirmed fraud.** A holiday, a gift or a one-off purchase looks unusual; a fraudster who mimics your habits does not.
+* **Real-time banking integration is not implemented** — the feed is simulated and no bank credentials are handled.
+* **Public/synthetic data has limits** — the bundled sample is generated; reported precision/recall describe that data, not real-world performance.
+* **False positives are possible**, especially in the first weeks (scores are deliberately dampened until ~25 transactions / 21 days are seen) and for new merchants or trips.
+* Single user, no authentication, SQLite by default; categorisation is rule-based; confirming a large transaction raises the month-to-date pace seen by later transactions.
 
 ## Security & privacy
 
@@ -76,28 +159,26 @@ Run the tests: `make test` (or `cd backend && python -m pytest`).
 ```
 backend/app/
   api/            HTTP routes + request schemas (thin)
-  db/             SQLAlchemy engine, models, repository (all SQL)
-  ingestion/      sources (CSV / API events / simulated stream) → normaliser → categoriser → service
+  db/             SQLAlchemy engine, models, repository, migrations
+  ingestion/      sources (CSV / API events / simulated stream) → validation → normaliser → categoriser → service
   features/       point-in-time feature engineering for ML
-  detection/      behavioural profile, signals, risk engine   ← fraud / anomaly engine
+  detection/      profile.py · signals.py · engine.py (risk scoring) · patterns.py
   ml/             Isolation Forest (unsupervised) · supervised model (only when labels exist)
-  services/       pipeline, alerts, feedback, dashboard, AI assistant
+  network/        NetworkX counterparty graph
+  services/       pipeline · alert_engine · profile_store · feedback · dashboard · health · monitoring · assistant
 backend/tests/    pytest suite + fixtures/
 frontend/src/     React app (pages/, components/, lib/)
 data/             sample_transactions.csv, generate_sample.py, (finance.db at runtime)
-docs/             ARCHITECTURE.md, METHODOLOGY.md
+docs/             ARCHITECTURE.md · METHODOLOGY.md · TECHNICAL_ASSESSMENT.md
 ```
 
-## Documentation
+## Key API endpoints
 
-* [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — pipeline, modules, real-time design, data model, how to plug in a live feed.
-* [docs/METHODOLOGY.md](docs/METHODOLOGY.md) — the fraud/anomaly detection method, signal definitions, scoring formula, limits.
+`POST /api/ingest/csv` · `POST /api/ingest/events` · `POST /api/transactions/simulate` · `POST /api/stream/next` · `GET /api/transactions[/{id}]` ·
+`POST /api/transactions/{id}/feedback` · `GET /api/alerts` · `POST /api/alerts/{id}/dismiss` · `GET /api/dashboard` · `GET /api/profile` ·
+`GET /api/financial-health` · `GET /api/monitoring` · `GET /api/network` · `POST /api/assistant` · `GET/PUT /api/config/scoring`. Interactive docs at `/docs`.
 
-## Known limitations (honest list)
+## Upgrading from V1
 
-* Single user, no auth, SQLite by default (set `PFAI_DATABASE_URL` to use PostgreSQL — requires `pip install psycopg[binary]`).
-* Needs roughly a month of history before scores are fully trusted; until then they are deliberately dampened.
-* Categorisation is rule-based (≈50 known merchants + keywords); unknown merchants fall back to "Other" unless the CSV has a category.
-* Scores are anomaly signals, not fraud verdicts. A holiday or a genuine large purchase will look unusual — that is what the
-  "This was me" button is for.
-* Whole-history re-scoring on feedback is O(n) per click — fine for tens of thousands of rows, not millions.
+Just start V2: the migration runner (`db/migrations.py`) creates the new tables, records versions in `schema_migrations`, and re-scores your existing
+transactions once to populate alerts, the profile snapshot and subscriptions. No data is lost.

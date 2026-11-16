@@ -40,7 +40,11 @@ def reset_engine() -> None:
 def init_db() -> None:
     from . import models  # noqa: F401  (register tables)
 
-    Base.metadata.create_all(get_engine())
+    engine = get_engine()
+    Base.metadata.create_all(engine)
+    from .migrations import run_migrations
+
+    run_migrations(engine)
 
 
 def new_session() -> Session:

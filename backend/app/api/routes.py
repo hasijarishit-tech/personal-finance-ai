@@ -18,10 +18,16 @@ from ..detection.engine import RiskEngine, build_profile, normalise_weights
 from ..domain import COMPONENT_DESCRIPTIONS, COMPONENT_LABELS, COMPONENTS
 from ..features.engineering import compute_features
 from ..ingestion.normaliser import NormalisationError
+from ..ingestion.validation import EventValidationError
 from ..ingestion.service import IngestionService
 from ..ingestion.sources import CsvSource, EventSource, SimulatedStreamSource, SourceError
 from ..ml.supervised import SupervisedFraudModel
+from ..network.graph import analyse as analyse_network
 from ..services import alerts as alert_service
+from ..services.alert_engine import AlertEngine, alert_to_dict, open_pattern_alerts
+from ..services.health import financial_health
+from ..services.monitoring import monitoring_report
+from ..services.profile_store import load_profile
 from ..services.assistant import SUGGESTIONS, answer_question
 from ..services.dashboard import build_dashboard
 from ..services.feedback import FeedbackError, apply_feedback
@@ -48,7 +54,7 @@ async def ingest_csv(file: UploadFile = File(...), replace: bool = Form(False), 
         raise HTTPException(413, "File is too large (max 25 MB).")
     try:
         res = IngestionService(session).ingest(CsvSource(content, file.filename), replace=replace, filename=file.filename)
-    except (SourceError, NormalisationError) as e:
+    except (SourceError, NormalisationError, EventValidationError) as e:
         raise HTTPException(422, str(e))
     if res.accepted == 0 and not res.duplicates:
         reasons = "; ".join(sorted({r["reason"] for r in res.rejected})[:3]) or "no valid rows"
@@ -70,8 +76,10 @@ def ingest_events(body: schemas.EventsRequest, session: Session = Depends(get_se
     """API/webhook-style ingestion: push JSON transaction events."""
     try:
         res = IngestionService(session).ingest(EventSource(list(body.events), "api"))
-    except (SourceError, NormalisationError) as e:
+    except (SourceError, NormalisationError, EventValidationError) as e:
         raise HTTPException(422, str(e))
+    if res.accepted == 0 and not res.duplicates:
+        raise HTTPException(422, "No events could be processed: " + "; ".join(sorted({r["reason"] for r in res.rejected})[:3]))
     out = res.summary()
     out["transactions"] = [txn_to_dict(t, detail=True) for t in res.transactions[:50]]
     return out
@@ -89,11 +97,15 @@ def _simulate(session: Session, event: Dict[str, Any], source: str) -> Dict[str,
     event.setdefault("id", f"sim-{uuid.uuid4().hex[:12]}")  # every simulated event is unique
     try:
         res = IngestionService(session).ingest_event(event, source)
-    except NormalisationError as e:
+    except (NormalisationError, EventValidationError) as e:
         raise HTTPException(422, str(e))
     if not res.transactions:
         raise HTTPException(422, "Transaction could not be processed: " + "; ".join(r["reason"] for r in res.rejected))
-    return _detail(session, res.transactions[0])
+    out = _detail(session, res.transactions[0])
+    out["pipeline"] = res.trace
+    out["new_alerts"] = [alert_to_dict(a) for a in res.alerts]
+    out["processing_ms"] = round(sum(x["ms"] for x in res.trace), 1)
+    return out
 
 
 @router.post("/transactions/simulate")
@@ -136,8 +148,65 @@ def _merchant_context(session: Session, t: Transaction) -> Dict[str, Any]:
     }
 
 
+def _similar(session: Session, t: Transaction, limit: int = 5) -> List[Dict[str, Any]]:
+    scored = []
+    for r in repo.all_transactions(session):
+        if r.id == t.id or r.direction != t.direction:
+            continue
+        pts = 0
+        pts += 3 if r.merchant == t.merchant else 0
+        pts += 2 if r.category == t.category else 0
+        ratio = r.amount / t.amount if t.amount else 0
+        pts += 2 if 0.5 <= ratio <= 2.0 else 0
+        pts += 1 if (r.location and r.location == t.location) else 0
+        if r.has_time and t.has_time and min(abs(r.ts.hour - t.ts.hour), 24 - abs(r.ts.hour - t.ts.hour)) <= 2:
+            pts += 1
+        if pts >= 4:
+            scored.append((pts, r.ts, r))
+    scored.sort(key=lambda x: (-x[0], -x[1].timestamp()))
+    out = []
+    for pts, _ts, r in scored[:limit]:
+        d = txn_to_dict(r)
+        d["similarity"] = pts
+        out.append(d)
+    return out
+
+
+def _comparison(session: Session, t: Transaction) -> Optional[Dict[str, Any]]:
+    """Behaviour comparison: this transaction vs the user's normal."""
+    if t.direction != "debit" or not t.analysis:
+        return None
+    f = {x["key"]: x for x in t.analysis.get("factors", [])}
+    prof = load_profile(session) or {}
+    amt = f.get("amount", {}).get("detail", {})
+    normal = amt.get("typical_amount") or prof.get("median_amount")
+    rows = []
+    if normal:
+        dev = (t.amount / normal - 1) * 100
+        basis = {"merchant": f"your usual spend at {t.merchant}", "category": f"your usual {t.category} transaction",
+                 "global": "your normal transaction"}.get(amt.get("reference") or "global", "your normal transaction")
+        rows.append({"label": "Transaction amount", "this": t.amount, "normal": normal, "unit": "inr", "deviation_pct": round(dev, 1), "basis": basis})
+    th = prof.get("typical_hours")
+    if th and t.has_time:
+        h = t.ts.hour
+        rows.append({"label": "Time of day", "this": h, "normal": f"{th['from']}:00–{th['to'] + 1}:00", "unit": "hour",
+                     "deviation_pct": None, "outside": not (th["from"] <= h <= th["to"]) and t.txn_type not in ("Auto-debit", "Transfer", "Cheque")})
+    cat = f.get("category", {}).get("detail", {})
+    if "category_share" in cat:
+        rows.append({"label": f"{t.category} share of your transactions", "this": round(cat["category_share"] * 100, 1), "normal": "regular ≥ 8%",
+                     "unit": "pct", "deviation_pct": None})
+    m = f.get("merchant", {}).get("detail", {})
+    rows.append({"label": "Previous transactions with merchant", "this": m.get("previous_transactions", 0), "normal": "5+ = familiar", "unit": "count", "deviation_pct": None})
+    top_loc = (prof.get("locations") or [{}])[0].get("location")
+    if t.location and top_loc:
+        rows.append({"label": "Location", "this": t.location, "normal": top_loc, "unit": "text", "deviation_pct": None, "outside": t.location != top_loc})
+    return {"rows": rows, "pipeline_version": "2.0"}
+
+
 def _detail(session: Session, t: Transaction) -> Dict[str, Any]:
     d = txn_to_dict(t, detail=True)
+    d["comparison"] = _comparison(session, t)
+    d["similar"] = _similar(session, t)
     d["merchant_context"] = _merchant_context(session, t)
     d["alert"] = alert_service.alert_payload(t) if t.risk_score >= 31 and t.direction == "debit" else None
     return d
@@ -213,7 +282,34 @@ def post_feedback(txn_id: int, body: schemas.FeedbackRequest, session: Session =
 @router.get("/alerts")
 def get_alerts(session: Session = Depends(get_session)):
     rows = alert_service.open_alerts(session)
-    return {"count": len(rows), "items": [alert_service.alert_payload(t) for t in rows]}
+    patterns = open_pattern_alerts(session)
+    return {"count": len(rows), "items": [alert_service.alert_payload(t) for t in rows],
+            "pattern_count": len(patterns), "patterns": [alert_to_dict(a) for a in patterns]}
+
+
+@router.post("/alerts/{alert_id}/dismiss")
+def dismiss_alert(alert_id: int, session: Session = Depends(get_session)):
+    if not AlertEngine(session).dismiss(alert_id):
+        raise HTTPException(404, "Alert not found")
+    return {"status": "dismissed"}
+
+
+@router.get("/monitoring")
+def monitoring(session: Session = Depends(get_session)):
+    return monitoring_report(session)
+
+
+@router.get("/network")
+def network(session: Session = Depends(get_session)):
+    return analyse_network(repo.all_transactions(session))
+
+
+@router.get("/financial-health")
+def health_score(month: Optional[str] = None, session: Session = Depends(get_session)):
+    df = repo.transactions_df(session)
+    from ..services.dashboard import recurring_payments
+    rec = recurring_payments(df[df["direction"] == "debit"], df["ts"].max()) if not df.empty else []
+    return financial_health(df, rec, month)
 
 
 @router.get("/dashboard")
@@ -229,8 +325,10 @@ def profile(session: Session = Depends(get_session)):
     rows = repo.all_transactions(session)
     if not rows:
         return {"ready": False, "n_transactions": 0}
-    prof = build_profile(engine, rows)
+    prof = build_profile(engine, rows)  # always reflects the latest feedback
     out = prof.summary()
+    stored = load_profile(session)
+    out["persisted_at"] = stored["updated_at"] if stored else None
     out["feedback_events"] = {
         "trusted": len(prof.merch_user_trusted), "watched": len(prof.merch_reported),
     }

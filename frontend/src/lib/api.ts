@@ -1,4 +1,4 @@
-import type { Alert, AssistantReply, Dashboard, IngestSummary, Profile, Scoring, TxnDetail, TxnPage } from "./types";
+import type { Alert, AlertRow, AssistantReply, Dashboard, IngestSummary, Monitoring, Network, Profile, Scoring, TxnDetail, TxnPage } from "./types";
 
 export class ApiError extends Error {}
 
@@ -37,9 +37,12 @@ export const api = {
   },
   categories: () => request<{ categories: string[]; count: number }>("/transactions/meta"),
   transaction: (id: number) => request<TxnDetail>(`/transactions/${id}`),
-  alerts: () => request<{ count: number; items: Alert[] }>("/alerts"),
+  alerts: () => request<{ count: number; items: Alert[]; pattern_count: number; patterns: AlertRow[] }>("/alerts"),
+  dismissAlert: (id: number) => request<{ status: string }>(`/alerts/${id}/dismiss`, json("POST")),
+  monitoring: () => request<Monitoring>("/monitoring"),
+  network: () => request<Network>("/network"),
   feedback: (id: number, action: string) =>
-    request<{ message: string; transaction: TxnDetail }>(`/transactions/${id}/feedback`, json("POST", { action })),
+    request<{ message: string; learned: string[]; rescored: { changed: number; lowered: number; raised: number }; transaction: TxnDetail }>(`/transactions/${id}/feedback`, json("POST", { action })),
   simulate: (input: SimulateInput) => request<TxnDetail>("/transactions/simulate", json("POST", input)),
   streamNext: () => request<TxnDetail>("/stream/next", json("POST")),
   uploadCsv: (file: File, replace: boolean) => {

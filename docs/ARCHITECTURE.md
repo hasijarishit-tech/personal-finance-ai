@@ -96,6 +96,61 @@ every page refetches when `refreshKey` changes, so a simulated transaction or fe
 
 ## 8. Testing strategy
 
-`backend/tests` (139 tests, ~45 s): unit tests for parsing/normalisation/features/signals, scenario tests that run the
+`backend/tests` (200+ tests, ~80 s): unit tests for parsing/normalisation/features/signals, scenario tests that run the
 sample dataset end-to-end and assert the injected anomalies are caught *and* that ordinary behaviour stays quiet,
 and API tests via FastAPI's `TestClient` against an isolated temp database per test.
+
+
+---
+
+# V2 additions
+
+## 9. Real-time event pipeline
+
+```
+Transaction Event ─▶ Validation ─▶ Normalisation ─▶ Feature Engineering ─▶ Behavioural Analysis ─▶ Risk Engine ─▶ Risk Score ─▶ Alert Engine ─▶ Dashboard
+                     validation.py  normaliser.py    features/ + ML          profile.py             signals.py     engine.py      alert_engine.py   frontend
+```
+
+`RiskPipeline.score_incoming` records a trace `{stage, ms, detail}` per stage; `IngestionService` prepends Validation and Normalisation.
+The trace is returned by `/api/transactions/simulate` and `/api/stream/next` (`pipeline`, `processing_ms`, `new_alerts`) and rendered in the UI, which is
+what makes the simulated feed look like a real integration. `EngineRun` rows (latency, volume, alerts) feed model monitoring.
+
+**Security stage.** `validate_event` rejects events whose keys look like credentials (`password, pin, upi pin, cvv, otp, token, card number …`);
+`normalise_batch` applies the same check to CSV headers. Refusal is a 422, never a silent drop.
+
+## 10. Alert engine (`services/alert_engine.py`)
+
+| Alert kind | Created when | Key | Lifecycle |
+|---|---|---|---|
+| `transaction` | debit scores ≥ alert threshold (High/Critical) | `txn:{id}` | open → resolved on feedback (*This was me* / *I don't recognise this*); *Review later* keeps it open |
+| `pattern` | `detect_patterns()` finds a multi-transaction behaviour | `pat:{pattern}:{anchor}` | open → dismissed by the user; an evolving cluster updates the same alert |
+
+`sync_all()` rebuilds alerts after a full re-score while preserving resolved/dismissed decisions and deleting open alerts that no longer apply.
+
+## 11. Pattern detection (`detection/patterns.py`)
+
+Evaluated after each transaction is scored and *before* it joins the profile, against the user's own baseline:
+`RAPID_TRANSACTIONS` (cluster of ≤15-minute gaps beyond the user's normal burst), `SPENDING_BURST` (≥3 non-routine debits in 24 h totalling ≥3× the heaviest typical day),
+`NEW_MERCHANT_BURST` (≥4 never-seen merchants in 6 h, or ≥3 with an unfamiliar location), `CATEGORY_SHIFT` (7-day category spend ≥5× its weekly norm *and* >1.5× its heaviest prior week),
+`DUPLICATE_CHARGES` (same merchant, ±2 % amount, ≤2 h). Recurring fixed payments (rent, SIPs, subscriptions) are excluded from burst totals. Patterns need a trained baseline (≥25 debits).
+
+## 12. Persistence added in V2 (`db/models.py`, `db/migrations.py`)
+
+`alerts`, `behavioural_profiles` (JSON snapshot refreshed after every batch re-score and every real-time event), `subscriptions` (recurring-payment detections incl. price-change %),
+`engine_runs`. Existing tables are unchanged, so V1 databases upgrade in place; `run_migrations` applies ordered, idempotent steps recorded in `schema_migrations`.
+
+## 13. Network layer (`network/graph.py`)
+
+`User → Counterparty → Location` DiGraph. Reports top counterparties (weighted degree), repeated transfers, round-trips (`User→X→User`), new payees receiving unusually large transfers and
+location hubs. The data model has no account identifiers, so multi-hop cycle/mule detection is a documented extension point (`nx.simple_cycles`) rather than a claim.
+
+## 14. Financial health vs fraud risk
+
+`services/health.py` produces a 0–100 *Financial Health Score* from savings rate (30 %), cash-flow consistency (15 %), spending stability (20 %), recurring-expense burden (15 %) and unusual spending (20 %),
+using the last ≤3 complete months. It is deliberately independent of the transaction risk score.
+
+## 15. Monitoring (`services/monitoring.py`)
+
+Transactions processed, alerts (by kind/status), high-risk %, mean/median/p95 score, level distribution and histogram, feedback quality (false-positive feedback = *This was me* on a High/Critical alert; confirmed
+suspicious; precision), real-time latency, last batch run, weekly average risk (drift check).

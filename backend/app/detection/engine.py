@@ -16,6 +16,7 @@ from ..domain import (
 )
 from ..utils import clip, inr
 from . import signals as sig
+from .patterns import detect_patterns
 from .profile import BehaviouralProfile, Txn
 
 SIGNAL_FUNCS = {
@@ -125,11 +126,13 @@ def is_trusted(score: int, status: Optional[str], feedback: Optional[str], thres
 
 def row_to_txn(r: Any) -> Txn:
     return Txn(ts=r.ts, merchant=r.merchant, amount=float(r.amount), category=r.category,
-               txn_type=r.txn_type, location=r.location, has_time=bool(r.has_time))
+               txn_type=r.txn_type, location=r.location, has_time=bool(r.has_time),
+               description=getattr(r, "description", "") or "", id=getattr(r, "id", None))
 
 
 def run_history(
-    engine: RiskEngine, rows: Iterable[Any], ml_scores: Optional[Dict[int, float]] = None
+    engine: RiskEngine, rows: Iterable[Any], ml_scores: Optional[Dict[int, float]] = None,
+    pattern_sink: Optional[List[Any]] = None,
 ) -> Tuple[BehaviouralProfile, Dict[int, RiskAssessment]]:
     """Score ``rows`` chronologically (each against the profile built from earlier rows).
 
@@ -145,6 +148,8 @@ def run_history(
         t = row_to_txn(r)
         a = engine.assess(profile, t, (ml_scores or {}).get(r.id))
         out[r.id] = a
+        if pattern_sink is not None:
+            pattern_sink.extend(detect_patterns(profile, t, engine.min_history))
         trusted, verified, reported = is_trusted(a.score, r.status, r.feedback, engine.alert_threshold)
         profile.update(t, trusted=trusted, user_verified=verified, reported=reported)
     return profile, out

@@ -8,7 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .. import config
-from .models import FeedbackEvent, IngestionBatch, Setting, Transaction
+from .models import Alert, BehaviouralProfileRecord, FeedbackEvent, IngestionBatch, Setting, Subscription, Transaction
 
 DF_COLUMNS = [
     "id", "ts", "has_time", "merchant", "description", "amount", "direction", "txn_type",
@@ -21,8 +21,7 @@ def all_transactions(session: Session, user_id: str = config.DEFAULT_USER) -> Li
     return list(session.scalars(stmt))
 
 
-def transactions_df(session: Session, user_id: str = config.DEFAULT_USER) -> pd.DataFrame:
-    rows = all_transactions(session, user_id)
+def rows_to_df(rows: List[Transaction]) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame(columns=DF_COLUMNS)
     df = pd.DataFrame(
@@ -41,13 +40,18 @@ def transactions_df(session: Session, user_id: str = config.DEFAULT_USER) -> pd.
     return df
 
 
+def transactions_df(session: Session, user_id: str = config.DEFAULT_USER) -> pd.DataFrame:
+    return rows_to_df(all_transactions(session, user_id))
+
+
 def existing_dedupe_keys(session: Session, user_id: str = config.DEFAULT_USER) -> set:
     return set(session.scalars(select(Transaction.dedupe_key).where(Transaction.user_id == user_id)))
 
 
 def clear_transactions(session: Session, user_id: str = config.DEFAULT_USER) -> None:
     session.execute(delete(Transaction).where(Transaction.user_id == user_id))
-    session.execute(delete(FeedbackEvent).where(FeedbackEvent.user_id == user_id))
+    for model in (FeedbackEvent, Alert, BehaviouralProfileRecord, Subscription):
+        session.execute(delete(model).where(model.user_id == user_id))
     session.commit()
 
 
