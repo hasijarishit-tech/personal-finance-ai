@@ -159,7 +159,7 @@ def test_dashboard_contents(seeded_client):
     d = seeded_client.get("/api/dashboard").json()
     o = d["overview"]
     assert o["month"] == "2026-11" and o["partial"] is True
-    assert o["spending"] > 0 and o["income"] == 92000 and o["net_cash_flow"] == pytest.approx(o["income"] - o["spending"])
+    assert o["spending"] > 0 and o["income"] == 135000 and o["net_cash_flow"] == pytest.approx(o["income"] - o["spending"])
     assert o["suspicious_count"] >= 4 and 0 <= o["risk_score"] <= 100
     sp = d["spending"]
     assert sp["by_category"] and sp["top_merchants"] and sp["largest"] and len(sp["monthly"]) >= 12

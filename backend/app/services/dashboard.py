@@ -13,6 +13,8 @@ from .. import config
 from ..db import repository as repo
 from ..db.models import Transaction
 from ..utils import clip
+from .alert_engine import open_pattern_alerts
+from .health import financial_health
 from .serializers import txn_to_dict
 
 REASON_LABELS = {
@@ -32,6 +34,10 @@ REASON_LABELS = {
     "WATCHED_MERCHANT": "Merchant you previously didn't recognise",
     "ML_OUTLIER": "Statistical outlier (ML)",
 }
+
+
+def delta_pct(cur: float, prev: Optional[float]) -> Optional[float]:
+    return ((cur - prev) / prev * 100) if prev else None
 
 
 def _month_key(ts: pd.Timestamp) -> str:
@@ -80,6 +86,40 @@ def recurring_payments(debits: pd.DataFrame, data_end: pd.Timestamp) -> List[Dic
             "price_change_pct": round(change * 100, 1) if abs(change) >= 0.15 else None, "active": bool(active),
         })
     out.sort(key=lambda r: -r["annual_cost"])
+    return out
+
+
+def behaviour_changes(df: pd.DataFrame) -> List[Dict[str, Any]]:
+    """Compare the last 30 days with the preceding 90 days across a few behavioural dimensions."""
+    d = df[df["direction"] == "debit"]
+    if d.empty:
+        return []
+    end = d["ts"].max()
+    recent = d[d["ts"] > end - pd.Timedelta(days=30)]
+    base = d[(d["ts"] <= end - pd.Timedelta(days=30)) & (d["ts"] > end - pd.Timedelta(days=120))]
+    if len(base) < 30 or len(recent) < 5:
+        return []
+    out: List[Dict[str, Any]] = []
+
+    def add(key: str, label: str, cur: float, ref: float, unit: str, hi_is_bad: bool = True, note: str = "") -> None:
+        chg = ((cur - ref) / ref * 100) if ref else None
+        out.append({"key": key, "label": label, "current": round(float(cur), 2), "baseline": round(float(ref), 2), "unit": unit,
+                    "change_pct": None if chg is None else round(chg, 1), "note": note,
+                    "notable": chg is not None and abs(chg) >= 25})
+
+    add("txn_per_week", "Transactions per week", len(recent) / (30 / 7), len(base) / (90 / 7), "count")
+    add("median_amount", "Typical transaction", float(recent["amount"].median()), float(base["amount"].median()), "inr")
+    add("spend_per_day", "Spending per day", float(recent["amount"].sum()) / 30, float(base["amount"].sum()) / 90, "inr")
+    we = lambda x: float((x["ts"].dt.weekday >= 5).mean()) * 100
+    add("weekend_share", "Weekend share of transactions", we(recent), we(base), "pct")
+    timed_r, timed_b = recent[recent["has_time"]], base[base["has_time"]]
+    if len(timed_r) >= 5 and len(timed_b) >= 20:
+        late = lambda x: float(((x["ts"].dt.hour >= 22) | (x["ts"].dt.hour < 5)).mean()) * 100
+        add("late_night", "Late-night transactions (10pm-5am)", late(timed_r), late(timed_b), "pct")
+    first_seen = d.groupby("merchant")["ts"].min()
+    new_recent = int((first_seen > end - pd.Timedelta(days=30)).sum())
+    new_base = int(((first_seen <= end - pd.Timedelta(days=30)) & (first_seen > end - pd.Timedelta(days=120))).sum()) / 3
+    add("new_merchants", "New merchants per 30 days", new_recent, new_base, "count")
     return out
 
 
@@ -192,11 +232,27 @@ def build_dashboard(session: Session, month: Optional[str] = None, user_id: str 
         "critical": int(lvl.get("Critical", 0)), "high": int(lvl.get("High", 0)),
         "medium": int(lvl.get("Medium", 0)), "low": int(lvl.get("Low", 0)),
         "open_alerts": int(len(unresolved)),
+        "open_pattern_alerts": len(open_pattern_alerts(session, user_id)),
         "trend_weekly": fraud_trend[-26:], "top_reasons": top_reasons,
         "monthly": [{"month": m["month"], "flagged": m["flagged"]} for m in monthly],
     }
+    # ---- financial health + "what changed"
+    health = financial_health(df.drop(columns=["month"]) if "month" in df.columns else df, recurring, ref)
+    cat_changes = sorted(
+        [{"category": c["category"], "amount": c["amount"], "prev_amount": c["prev_amount"], "delta": round(c["amount"] - c["prev_amount"], 2)}
+         for c in by_category], key=lambda x: -abs(x["delta"]))[:6]
+    for c in cat_changes:
+        pa = c["prev_amount"]
+        c["change_pct"] = round((c["amount"] - pa) / pa * 100, 1) if pa else None
+    changes = {
+        "spending": {"current": overview["spending"], "previous": overview["spending_prev"],
+                     "change_pct": round(spendchg, 1) if (spendchg := delta_pct(overview["spending"], overview["spending_prev"])) is not None else None,
+                     "comparison": "same days last month" if partial else "last month"},
+        "categories": cat_changes,
+        "behaviour": behaviour_changes(df),
+    }
     return {
-        "empty": False, "months": months, "overview": overview,
+        "empty": False, "months": months, "overview": overview, "health": health, "changes": changes,
         "spending": {"by_category": by_category, "over_time": over_time, "monthly": monthly, "top_merchants": top_merchants,
                      "largest": largest, "recurring": recurring},
         "fraud": fraud,

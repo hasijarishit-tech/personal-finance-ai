@@ -2,9 +2,10 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useApp } from "../context";
 import { api } from "../lib/api";
-import { fmtDate, inr } from "../lib/format";
+import { fmtDate, hourLabel, inr } from "../lib/format";
 import type { TxnDetail } from "../lib/types";
 import { FeedbackButtons } from "./FeedbackButtons";
+import { PipelineTrace } from "./Live";
 import { Card, FactorBars, Gauge, ReasonList, RiskBadge, Spinner, StatusPill } from "./ui";
 import { LEVEL_STYLE } from "../lib/risk";
 
@@ -47,6 +48,22 @@ export function TransactionAnalysis({ t, onChange }: { t: TxnDetail; onChange?: 
           <ReasonList reasons={a.reasons} tone="alert" />
         </div>
       )}
+      {t.comparison && t.comparison.rows.length > 0 && (
+        <div>
+          <p className="label mb-2">Behaviour comparison</p>
+          <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+            {t.comparison.rows.map((r) => (
+              <div key={r.label} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
+                <div className="min-w-0"><p className="font-medium text-slate-800">{r.label}</p>{r.basis && <p className="text-[11px] text-slate-400">vs {r.basis}</p>}</div>
+                <div className="text-right tabular-nums">
+                  <p className="font-semibold text-slate-900">{r.unit === "inr" ? inr(Number(r.this)) : r.unit === "pct" ? `${r.this}%` : r.unit === "hour" ? hourLabel(Number(r.this)) : r.this}</p>
+                  <p className="text-[11px] text-slate-500">normal: {r.unit === "inr" ? inr(Number(r.normal)) : r.normal}{r.deviation_pct !== null && <span className={`ml-1.5 font-semibold ${r.deviation_pct > 50 ? "text-rose-600" : "text-slate-600"}`}>{r.deviation_pct > 0 ? "+" : ""}{r.deviation_pct.toFixed(0)}%</span>}{r.outside && <span className="ml-1.5 font-semibold text-rose-600">outside usual</span>}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {a && a.positives.length > 0 && (
         <div>
           <p className="label mb-2">Why it looks normal</p>
@@ -59,6 +76,23 @@ export function TransactionAnalysis({ t, onChange }: { t: TxnDetail; onChange?: 
           <FactorBars factors={a.factors} />
           {a.ml_score !== null && <p className="mt-3 text-xs text-slate-500">ML cross-check (Isolation Forest): {(a.ml_score * 100).toFixed(0)} / 100 outlier score — supplementary, can only raise the score slightly.</p>}
         </div>
+      )}
+
+      {t.similar && t.similar.length > 0 && (
+        <div>
+          <p className="label mb-2">Similar transactions in your history</p>
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100 text-sm">
+            {t.similar.map((n) => (
+              <li key={n.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                <span className="min-w-0"><span className="block truncate font-medium">{n.merchant} · {inr(n.amount)}</span><span className="text-xs text-slate-400">{fmtDate(n.date, true, n.has_time)} · {n.category}</span></span>
+                <span className="flex flex-none items-center gap-2"><RiskBadge score={n.risk_score} level={n.risk_level} compact /><StatusPill status={n.status} label={n.status_label} /></span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {t.pipeline && t.pipeline.length > 0 && (
+        <div><p className="label mb-2">Real-time pipeline ({t.processing_ms?.toFixed(0)} ms)</p><PipelineTrace stages={t.pipeline} /></div>
       )}
 
       <div>

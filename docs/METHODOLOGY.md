@@ -100,3 +100,42 @@ They describe a *synthetic* dataset; real-world precision/recall will differ and
 * Categorisation and merchant normalisation are rule-based.
 * ML/Isolation Forest needs ≥60 prior debits; supervised models need labels.
 * Not a substitute for your bank's own fraud controls. If you don't recognise a transaction, contact your bank or card issuer.
+
+
+---
+
+# V2 additions
+
+## 8. Duplicate and spike detection
+
+*Duplicate charge* (velocity signal): same merchant and amount within ±2 %. Gap ≤15 min → 0.95, ≤2 h → 0.70, ≤24 h → 0.30 (only for non-trivial amounts). Confidence ×0.85 if the **category** differs and ×0.85 if the
+**descriptions** differ, so a refund and a charge for the same amount are not confused with a duplicate.
+
+*Spend spikes* (behavioural-deviation signal, all gated by the transaction's share of the total so later small purchases don't inherit the alarm): month-to-date pace vs the same day of previous months,
+7-day vs weekly average, **24 h total vs the heaviest typical days** (skipped for fixed recurring charges), category 24 h and category-month, **merchant-month vs that merchant's normal month**, merchant concentration, location.
+
+## 9. Learning from feedback
+
+* **Confirmed** transactions are folded into the baseline (amount history per merchant/category, hour histogram, locations, month totals) and the merchant becomes trusted.
+* **Reported** transactions are excluded from the baseline but stored as examples. A new transaction scores `SIMILAR_TO_REPORTED` (inside *Behavioural deviation*) from agreement with an example:
+  same category 0.35 + same location 0.25 + within ±2 h 0.15 + amount within 0.5–2× 0.25; only same-category matches ≥0.6 fire.
+* Reported merchants get novelty = 1 and a watch-list reason.
+* Because the engine is deterministic and incremental, "same transaction + same behavioural state ⇒ same score" holds; feedback changes the *state*, which is why the same transaction scores differently afterwards.
+* Feedback rows are labelled data: `ml/supervised.py` trains only after ≥20 labels with ≥5 of each class.
+
+## 10. Pattern alerts
+
+See ARCHITECTURE.md §11. Patterns reuse the baseline's own norms (normal burst = 95th percentile of prior bursts; heaviest typical day = 95th percentile of daily spend; weekly norm and heaviest prior week per category),
+so thresholds adapt per user rather than being global constants.
+
+## 11. Financial Health Score
+
+`score = 0.30·savings + 0.15·cash_flow + 0.20·stability + 0.15·recurring + 0.20·unusual` where each component is 0–100:
+savings = clip(savings_rate / 20 %); cash_flow = share of recent months with positive net flow; stability = 1 − (CV of monthly spend − 0.10)/0.40;
+recurring = 1 − (recurring/income − 40 %)/40 %; unusual = 1 − (flagged-and-unconfirmed spend share)/15 %.
+Labels: ≥80 Excellent · ≥65 Good · ≥45 Fair · else Needs attention. It does not use the fraud risk score except through the "unusual spending" share.
+
+## 12. Results on the bundled sample (V2)
+
+1,028 transactions, 17 injected anomalies (salary raised to ₹1,35,000 so the sample persona is financially plausible). Alerts raised: transaction alerts for every High/Critical debit; pattern alerts include the card-testing burst
+(4 transactions in 4 minutes), the duplicate Swiggy charge, the shopping spree and the Goa trip (a *legitimate* category shift the user can dismiss). Bounds are asserted in `tests/test_anomaly_detection.py` and `tests/test_v2_*.py`.

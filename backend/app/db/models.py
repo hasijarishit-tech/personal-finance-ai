@@ -88,3 +88,74 @@ class Setting(Base):
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[Dict[str, Any]] = mapped_column(JSON)
+
+
+# --------------------------------------------------------------------------- V2
+class Alert(Base):
+    """Persisted alerts: per-transaction (High/Critical) and multi-transaction pattern alerts."""
+
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String(64), default=DEFAULT_USER, index=True)
+    kind: Mapped[str] = mapped_column(String(16), index=True)  # transaction | pattern
+    pattern_type: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    transaction_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    level: Mapped[str] = mapped_column(String(12))
+    risk_score: Mapped[float] = mapped_column(Float, default=0.0)
+    title: Mapped[str] = mapped_column(String(200))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    detail: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)  # open | resolved | dismissed
+    dedupe_key: Mapped[str] = mapped_column(String(80), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    event_time: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class BehaviouralProfileRecord(Base):
+    """Persisted snapshot of a user's learned behavioural baseline (one row per user)."""
+
+    __tablename__ = "behavioural_profiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    n_transactions: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[Dict[str, Any]] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Subscription(Base):
+    __tablename__ = "subscriptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String(64), default=DEFAULT_USER, index=True)
+    merchant: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(64))
+    cadence: Mapped[str] = mapped_column(String(16))
+    amount: Mapped[float] = mapped_column(Float)
+    last_amount: Mapped[float] = mapped_column(Float)
+    last_date: Mapped[str] = mapped_column(String(10))
+    next_expected: Mapped[str] = mapped_column(String(10))
+    occurrences: Mapped[int] = mapped_column(Integer, default=0)
+    annual_cost: Mapped[float] = mapped_column(Float, default=0.0)
+    price_change_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class EngineRun(Base):
+    """One execution of the risk engine (full re-score or single real-time event) for monitoring."""
+
+    __tablename__ = "engine_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String(64), default=DEFAULT_USER)
+    kind: Mapped[str] = mapped_column(String(16))  # batch | realtime
+    n_scored: Mapped[int] = mapped_column(Integer, default=0)
+    duration_ms: Mapped[float] = mapped_column(Float, default=0.0)
+    alerts_created: Mapped[int] = mapped_column(Integer, default=0)
+    engine_version: Mapped[str] = mapped_column(String(16), default="2.0")
+    config: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

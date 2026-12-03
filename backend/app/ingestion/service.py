@@ -8,6 +8,7 @@ Works identically for a CSV upload, an API/webhook push, or a simulated stream.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -19,6 +20,7 @@ from ..db.models import Transaction
 from ..domain import NormalisedTransaction
 from ..services.pipeline import RiskPipeline
 from .normaliser import NormalisationError, normalise_batch
+from .validation import EventValidationError, validate_event
 from .sources import TransactionSource
 
 
@@ -32,6 +34,9 @@ class IngestionResult:
     warnings: List[str] = field(default_factory=list)
     transactions: List[Transaction] = field(default_factory=list)
     scored: int = 0
+    trace: List[Dict[str, Any]] = field(default_factory=list)
+    alerts: List[Any] = field(default_factory=list)
+    pattern_alerts: List[Any] = field(default_factory=list)
 
     def summary(self) -> Dict[str, Any]:
         return {
@@ -56,13 +61,31 @@ class IngestionService:
 
     def ingest(self, source: TransactionSource, replace: bool = False, filename: Optional[str] = None) -> IngestionResult:
         res = IngestionResult(source=source.name)
+        t0 = time.perf_counter()
         records = list(source.records())  # may raise SourceError
         res.rows_read = len(records)
-        try:
+        pre_rejected: List[Dict[str, Any]] = []
+        if source.name != "csv":  # event sources: Stage 1 - validation
+            valid = []
+            for rec in records:
+                try:
+                    valid.append({**validate_event({k: v for k, v in rec.items() if k != "__row__"}), "__row__": rec.get("__row__")})
+                except EventValidationError as e:
+                    if "sensitive field" in str(e):
+                        raise  # credentials are never silently dropped
+                    pre_rejected.append({"row": rec.get("__row__"), "reason": str(e)})
+            records = valid
+        res.trace.append({"stage": "Validation", "ms": round((time.perf_counter() - t0) * 1000, 1), "status": "ok",
+                          "detail": f"{len(records)} event(s) valid" + (f", {len(pre_rejected)} rejected" if pre_rejected else "")})
+        t0 = time.perf_counter()
+        if records:
             normalised, rejected, warnings = normalise_batch(records, source.name)
-        except NormalisationError:
-            raise
+        else:
+            normalised, rejected, warnings = [], [], []
+        rejected = pre_rejected + rejected
         res.rejected, res.warnings = rejected, warnings
+        res.trace.append({"stage": "Normalisation", "ms": round((time.perf_counter() - t0) * 1000, 1), "status": "ok",
+                          "detail": f"{len(normalised)} transaction(s): merchants cleaned, categories and payment types resolved"})
 
         if replace:
             repo.clear_transactions(self.session, self.user_id)
@@ -94,9 +117,14 @@ class IngestionService:
             # real-time path: incremental scoring of each event
             for r in rows:
                 pipeline.score_incoming(r)
+                res.alerts.extend(pipeline.new_alerts)
+                res.pattern_alerts.extend(pipeline.new_pattern_alerts)
+            res.trace.extend(pipeline.trace)
             res.scored = len(rows)
         else:
             res.scored = pipeline.rescore_all()
+            res.trace.append({"stage": "Full re-score", "ms": 0, "status": "ok",
+                              "detail": "Batch (or out-of-order) input: whole history re-scored chronologically"})
         for r in rows:
             self.session.refresh(r)
         return res

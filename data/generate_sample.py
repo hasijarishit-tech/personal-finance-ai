@@ -44,7 +44,7 @@ def variants(*names):
 def monthly(d):
     day = d.day
     if day == 1:
-        add(d, 9, 30, "ACME TECHNOLOGIES PVT LTD", 92000, "Transfer", "Income", "NEFT-ACME TECHNOLOGIES SALARY", direction="Credit")
+        add(d, 9, 30, "ACME TECHNOLOGIES PVT LTD", 135000, "Transfer", "Income", "NEFT-ACME TECHNOLOGIES SALARY", direction="Credit")
     if day == 3:
         add(d, 10, 15, "Sharma Properties", 26000, "Transfer", "Rent", "NEFT-SHARMA PROPERTIES-RENT")
     if day == 4:

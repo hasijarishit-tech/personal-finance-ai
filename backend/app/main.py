@@ -31,11 +31,27 @@ async def lifespan(app: FastAPI):
                 IngestionService(session).ingest(CsvSource(p.read_bytes(), p.name), replace=True, filename=p.name)
         finally:
             session.close()
+    _v2_backfill()
     yield
 
 
+def _v2_backfill() -> None:
+    """Databases created by V1 have no alerts/profile snapshot: re-score once so V2 features are populated."""
+    session = new_session()
+    try:
+        pending = repo.get_setting(session, "v2_backfill_pending")
+        if pending and pending.get("pending"):
+            if repo.count_transactions(session):
+                from .services.pipeline import RiskPipeline
+
+                RiskPipeline(session).rescore_all()
+            repo.set_setting(session, "v2_backfill_pending", {"pending": False})
+    finally:
+        session.close()
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="Personal Finance AI", version="1.0.0", lifespan=lifespan,
+    app = FastAPI(title="Personal Finance AI", version="2.0.0", lifespan=lifespan,
                   description="Personalised financial intelligence and anomaly detection. Flags *potentially* suspicious activity; never confirms fraud.")
     # Local development only: the Vite dev server runs on another port.
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],

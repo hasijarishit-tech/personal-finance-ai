@@ -1,6 +1,6 @@
 date,time,merchant,description,amount,direction,type,category,location
 2025-11-01,09:08,Chai Point,POS CAFE,172.00,Debit,Card,Dining,Bengaluru
-2025-11-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2025-11-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2025-11-01,11:01,Ola,UPI-OLA-RIDE,123.00,Debit,UPI,Transport,Bengaluru
 2025-11-01,15:45,Flipkart,ECOM FLIPKART,2632.00,Debit,Card,Shopping,Online
 2025-11-02,10:07,BigBasket*2K39,UPI-BIGBASKET,672.00,Debit,UPI,Groceries,Bengaluru
@@ -82,7 +82,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2025-11-30,17:47,Uber,UPI-UBER-RIDE,285.00,Debit,UPI,Transport,Bengaluru
 2025-11-30,21:17,DMart Whitefield,UPI-DMART,2143.00,Debit,UPI,Groceries,Bengaluru
 2025-11-30,22:52,FLIPKART,ECOM FLIPKART,564.00,Debit,UPI,Shopping,Online
-2025-12-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2025-12-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2025-12-01,09:44,NAMMA METRO BMRCL,BMRCL METRO RIDE,103.00,Debit,Card,Transport,Bengaluru
 2025-12-02,09:40,NAMMA METRO BMRCL,BMRCL METRO RIDE,96.00,Debit,Card,Transport,Bengaluru
 2025-12-03,10:15,Sharma Properties,NEFT-SHARMA PROPERTIES-RENT,26000.00,Debit,Transfer,Rent,Bengaluru
@@ -169,7 +169,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2025-12-31,10:02,Ola,UPI-OLA-RIDE,273.00,Debit,UPI,Transport,Bengaluru
 2025-12-31,17:32,Chai Point,POS CAFE,201.00,Debit,Card,Dining,Bengaluru
 2025-12-31,22:17,Zomato Online,UPI-ZOMATO-FOOD ORDER,238.00,Debit,UPI,Dining,Bengaluru
-2026-01-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-01-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-01-01,18:58,Third Wave Coffee,POS CAFE,222.00,Debit,Card,Dining,Bengaluru
 2026-01-01,19:16,Swiggy*Order 48291,UPI-SWIGGY-FOOD ORDER,636.00,Debit,UPI,Dining,Bengaluru
 2026-01-01,20:42,OLA,UPI-OLA-RIDE,116.00,Debit,UPI,Transport,Bengaluru
@@ -241,7 +241,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2026-01-31,10:25,DMart Whitefield,UPI-DMART,471.00,Debit,UPI,Groceries,Bengaluru
 2026-01-31,17:03,Starbucks,POS CAFE,343.00,Debit,Card,Dining,Bengaluru
 2026-02-01,09:23,BigBasket*2K39,UPI-BIGBASKET,768.00,Debit,UPI,Groceries,Bengaluru
-2026-02-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-02-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-02-01,17:28,Uber,UPI-UBER-RIDE,405.00,Debit,UPI,Transport,Bengaluru
 2026-02-01,17:35,FLIPKART,ECOM FLIPKART,2849.00,Debit,UPI,Shopping,Online
 2026-02-01,18:24,Decathlon,ECOM DECATHLON,3091.00,Debit,UPI,Shopping,Online
@@ -327,7 +327,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2026-02-28,13:03,Swiggy*Order 48291,UPI-SWIGGY-FOOD ORDER,546.00,Debit,UPI,Dining,Bengaluru
 2026-02-28,14:17,Rapido,UPI-RAPIDO-RIDE,128.00,Debit,UPI,Transport,Bengaluru
 2026-02-28,15:36,Flipkart,ECOM FLIPKART,1990.00,Debit,Card,Shopping,Online
-2026-03-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-03-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-03-01,12:14,Myntra,ECOM MYNTRA,681.00,Debit,Card,Shopping,Online
 2026-03-01,18:36,Starbucks,POS CAFE,408.00,Debit,Card,Dining,Bengaluru
 2026-03-01,19:45,Priya S,UPI-P2P TRANSFER,2500.00,Debit,UPI,Transfers,Bengaluru
@@ -411,7 +411,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2026-03-30,14:03,Amazon,ECOM AMAZON,1218.00,Debit,Card,Shopping,Online
 2026-03-30,21:43,Blinkit Commerce,UPI-BLINKIT,2080.00,Debit,UPI,Groceries,Bengaluru
 2026-03-31,16:24,Neha Kapoor,UPI-P2P TRANSFER,2500.00,Debit,UPI,Transfers,Bengaluru
-2026-04-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-04-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-04-01,21:53,BLINKIT,UPI-BLINKIT,1856.00,Debit,UPI,Groceries,Bengaluru
 2026-04-02,09:45,Ola,UPI-OLA-RIDE,110.00,Debit,UPI,Transport,Bengaluru
 2026-04-03,08:26,BigBasket*2K39,UPI-BIGBASKET,726.00,Debit,UPI,Groceries,Bengaluru
@@ -492,7 +492,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2026-04-30,14:22,FLIPKART,ECOM FLIPKART,2591.00,Debit,Card,Shopping,Online
 2026-04-30,15:51,APOLLO PHARMACY,UPI-APOLLO PHARMACY,419.00,Debit,UPI,Health,Bengaluru
 2026-04-30,18:28,OLA,UPI-OLA-RIDE,205.00,Debit,UPI,Transport,Bengaluru
-2026-05-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-05-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-05-01,17:25,Starbucks,POS CAFE,203.00,Debit,Card,Dining,Bengaluru
 2026-05-01,22:15,Amazon,ECOM AMAZON,3676.00,Debit,UPI,Shopping,Online
 2026-05-02,08:34,Starbucks,POS CAFE,215.00,Debit,Card,Dining,Bengaluru
@@ -574,7 +574,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2026-05-31,08:58,BLINKIT,UPI-BLINKIT,2167.00,Debit,UPI,Groceries,Bengaluru
 2026-05-31,13:45,Swiggy*Order 48291,UPI-SWIGGY-FOOD ORDER,212.00,Debit,UPI,Dining,Bengaluru
 2026-05-31,21:28,Empire Restaurant,POS RESTAURANT,1142.00,Debit,UPI,Dining,Bengaluru
-2026-06-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-06-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-06-01,16:40,Myntra,ECOM MYNTRA,1914.00,Debit,Card,Shopping,Online
 2026-06-01,18:21,RAPIDO,UPI-RAPIDO-RIDE,65.00,Debit,UPI,Transport,Bengaluru
 2026-06-01,20:13,Zomato Online,UPI-ZOMATO-FOOD ORDER,217.00,Debit,UPI,Dining,Bengaluru
@@ -655,7 +655,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2026-06-28,21:44,UPI-SWIGGY,UPI-SWIGGY-FOOD ORDER,392.00,Debit,UPI,Dining,Bengaluru
 2026-06-29,20:03,RAPIDO,UPI-RAPIDO-RIDE,104.00,Debit,UPI,Transport,Bengaluru
 2026-06-30,08:18,Uber,UPI-UBER-RIDE,159.00,Debit,UPI,Transport,Bengaluru
-2026-07-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-07-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-07-01,10:41,BigBasket*2K39,UPI-BIGBASKET,2036.00,Debit,UPI,Groceries,Bengaluru
 2026-07-01,11:47,Chai Point,POS CAFE,130.00,Debit,Card,Dining,Bengaluru
 2026-07-01,15:18,Neha Kapoor,UPI-P2P TRANSFER,350.00,Debit,UPI,Transfers,Bengaluru
@@ -746,7 +746,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2026-07-31,09:59,NAMMA METRO BMRCL,BMRCL METRO RIDE,83.00,Debit,Card,Transport,Bengaluru
 2026-07-31,11:19,Third Wave Coffee,POS CAFE,309.00,Debit,Card,Dining,Bengaluru
 2026-07-31,14:45,Zomato Online,UPI-ZOMATO-FOOD ORDER,226.00,Debit,UPI,Dining,Bengaluru
-2026-08-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-08-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-08-01,09:33,Blinkit Commerce,UPI-BLINKIT,2134.00,Debit,UPI,Groceries,Bengaluru
 2026-08-01,12:03,ATM WDL KORAMANGALA,ATM CASH WITHDRAWAL,3000.00,Debit,ATM,Cash Withdrawal,Bengaluru
 2026-08-02,19:57,Swiggy*Order 48291,UPI-SWIGGY-FOOD ORDER,221.00,Debit,UPI,Dining,Bengaluru
@@ -825,7 +825,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2026-08-29,21:19,Rapido,UPI-RAPIDO-RIDE,163.00,Debit,UPI,Transport,Bengaluru
 2026-08-30,18:47,BookMyShow,POS TICKETS,480.00,Debit,Card,Entertainment,Bengaluru
 2026-08-31,15:27,Neha Kapoor,UPI-P2P TRANSFER,500.00,Debit,UPI,Transfers,Bengaluru
-2026-09-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-09-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-09-01,18:28,Third Wave Coffee,POS CAFE,122.00,Debit,Card,Dining,Bengaluru
 2026-09-01,19:56,UPI-SWIGGY,UPI-SWIGGY-FOOD ORDER,409.00,Debit,UPI,Dining,Bengaluru
 2026-09-01,20:06,Rohan Mehta,UPI-P2P TRANSFER,800.00,Debit,UPI,Transfers,Bengaluru
@@ -904,7 +904,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2026-09-28,12:24,Zomato Online,UPI-ZOMATO-FOOD ORDER,346.00,Debit,UPI,Dining,Bengaluru
 2026-09-30,21:16,Blinkit Commerce,UPI-BLINKIT,2400.00,Debit,UPI,Groceries,Bengaluru
 2026-10-01,08:23,NAMMA METRO BMRCL,BMRCL METRO RIDE,63.00,Debit,Card,Transport,Bengaluru
-2026-10-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-10-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-10-01,11:00,Starbucks,POS CAFE,155.00,Debit,Card,Dining,Bengaluru
 2026-10-01,12:51,ATM WDL KORAMANGALA,ATM CASH WITHDRAWAL,3000.00,Debit,ATM,Cash Withdrawal,Bengaluru
 2026-10-01,14:25,UPI-SWIGGY,UPI-SWIGGY-FOOD ORDER,495.00,Debit,UPI,Dining,Bengaluru
@@ -980,7 +980,7 @@ date,time,merchant,description,amount,direction,type,category,location
 2026-10-31,12:12,Zomato Online,UPI-ZOMATO-FOOD ORDER,636.00,Debit,UPI,Dining,Bengaluru
 2026-10-31,14:26,Uber,UPI-UBER-RIDE,401.00,Debit,UPI,Transport,Bengaluru
 2026-10-31,21:19,Social Offline,POS RESTAURANT,1671.00,Debit,Card,Dining,Bengaluru
-2026-11-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,92000.00,Credit,Transfer,Income,Bengaluru
+2026-11-01,09:30,ACME TECHNOLOGIES PVT LTD,NEFT-ACME TECHNOLOGIES SALARY,135000.00,Credit,Transfer,Income,Bengaluru
 2026-11-01,15:03,Social Offline,POS RESTAURANT,1089.00,Debit,UPI,Dining,Bengaluru
 2026-11-01,19:10,UPI-SWIGGY,UPI-SWIGGY-FOOD ORDER,460.00,Debit,UPI,Dining,Bengaluru
 2026-11-01,19:48,Amazon,ECOM AMAZON,2703.00,Debit,UPI,Shopping,Online

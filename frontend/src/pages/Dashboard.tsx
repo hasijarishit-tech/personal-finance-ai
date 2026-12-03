@@ -2,12 +2,18 @@ import { AlertTriangle, ArrowRight, ArrowUpRight, Plus, Repeat, Sparkles } from 
 import { useEffect, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartBox, ChartTooltip } from "../components/charts";
+import { LiveMonitorCard } from "../components/Live";
 import { Card, ErrorBox, Gauge, RiskBadge, SectionTitle, Spinner, StatCard } from "../components/ui";
 import { useApp } from "../context";
 import { api } from "../lib/api";
 import { delta, fmtShort, inr, inrCompact, monthLabel } from "../lib/format";
 import { CATEGORY_COLORS, LEVEL_STYLE } from "../lib/risk";
 import type { Dashboard as D } from "../lib/types";
+
+function HealthGauge({ value, label }: { value: number; label: string }) {
+  // Gauge colours are risk-based (high = bad); health is the opposite, so feed it the inverse for colour and show the real number.
+  return <Gauge value={value} label={label} invert />;
+}
 
 export function Dashboard() {
   const { refreshKey, setUploadOpen, setSimulateOpen, openTxn, go } = useApp();
@@ -56,33 +62,99 @@ export function Dashboard() {
         </div>
       </div>
 
-      {o.unresolved_count > 0 && (
-        <button onClick={() => go("review")} className="anim-rise group flex w-full items-center gap-4 rounded-2xl border border-rose-200/80 bg-gradient-to-r from-rose-50 to-white p-4 text-left transition hover:shadow-md">
-          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-rose-100 text-rose-600"><AlertTriangle className="h-5 w-5" /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-slate-900">{o.unresolved_count} transaction{o.unresolved_count > 1 ? "s" : ""} in {o.month_label} look unusual for you</span>
-            <span className="block text-xs text-slate-500">Potentially suspicious — please confirm whether these were you. Takes under a minute.</span>
-          </span>
-          <span className="btn btn-primary flex-none">Review <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" /></span>
-        </button>
-      )}
-
-      <section aria-label="Overview" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label={`Spending${o.partial ? " (MTD)" : ""}`} value={inr(o.spending)} delta={spendDelta} invertDelta sub={o.spending_prev !== null ? `vs ${inr(o.spending_prev)} ${prevLabel}` : undefined} />
-        <StatCard label="Income" value={inr(o.income)} sub={o.income_prev !== null ? `${inr(o.income_prev)} last month` : undefined} />
-        <StatCard label="Net cash flow" value={<span className={o.net_cash_flow < 0 ? "text-rose-600" : "text-emerald-600"}>{o.net_cash_flow < 0 ? "-" : "+"}{inr(Math.abs(o.net_cash_flow))}</span>} sub="income − spending" />
-        <Card className="row-span-2 flex flex-col items-center justify-center p-4 max-lg:col-span-2">
-          <span className="label self-start">Overall financial risk</span>
-          <Gauge value={o.risk_score} label={o.risk_label.toUpperCase()} />
-          <div className="mt-1 grid w-full grid-cols-3 gap-1 text-center text-[11px] text-slate-500">
-            <span><b className="block text-sm text-slate-800">{o.risk_breakdown.alert_exposure}</b>Alerts</span>
-            <span><b className="block text-sm text-slate-800">{o.risk_breakdown.cash_flow_pressure}</b>Cash flow</span>
-            <span><b className="block text-sm text-slate-800">{o.risk_breakdown.spending_volatility}</b>Volatility</span>
+      {/* 1. How am I doing financially? */}
+      <section aria-label="Financial health">
+        <SectionTitle title="How am I doing financially?" sub={`Financial health is separate from fraud risk · based on ${d.health.basis_months?.join(", ")}`} />
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="flex flex-col items-center p-4">
+            <span className="label self-start">Financial health score</span>
+            <HealthGauge value={d.health.score} label={d.health.label.toUpperCase()} />
+            <ul className="mt-1 w-full space-y-1.5">
+              {d.health.components.map((c) => (
+                <li key={c.key} title={c.detail} className="flex items-center gap-2 text-[11px] text-slate-500">
+                  <span className="w-36 flex-none truncate">{c.label}</span>
+                  <span className="h-1.5 flex-1 rounded-full bg-slate-100"><span className="block h-full rounded-full" style={{ width: `${c.score}%`, background: c.score >= 65 ? "#10b981" : c.score >= 40 ? "#f59e0b" : "#f43f5e" }} /></span>
+                  <span className="w-6 text-right tabular-nums font-semibold text-slate-700">{c.score}</span>
+                </li>))}
+            </ul>
+          </Card>
+          <div className="grid grid-cols-2 gap-3 lg:col-span-2">
+            <StatCard label={`Spending${o.partial ? " (MTD)" : ""}`} value={inr(o.spending)} delta={spendDelta} invertDelta sub={o.spending_prev !== null ? `vs ${inr(o.spending_prev)} ${prevLabel}` : undefined} />
+            <StatCard label="Income" value={inr(o.income)} sub={o.income_prev !== null ? `${inr(o.income_prev)} last month` : undefined} />
+            <StatCard label="Net cash flow" value={<span className={o.net_cash_flow < 0 ? "text-rose-600" : "text-emerald-600"}>{o.net_cash_flow < 0 ? "-" : "+"}{inr(Math.abs(o.net_cash_flow))}</span>} sub={o.partial ? "this month so far" : "income − spending"} />
+            <StatCard label="Savings rate" value={d.health.savings_rate === null ? "—" : <span className={d.health.savings_rate < 0 ? "text-rose-600" : "text-slate-900"}>{(d.health.savings_rate * 100).toFixed(0)}%</span>} sub="3-month average · target 20%+" />
           </div>
-        </Card>
-        <StatCard label="Avg transaction" value={inr(o.avg_transaction)} sub={`${o.debit_count} purchases`} />
-        <StatCard label="Transactions" value={o.transaction_count} sub="incl. income" />
-        <StatCard label="Suspicious" tone={o.suspicious_count ? "alert" : "default"} value={o.suspicious_count} sub={o.suspicious_count ? `${o.unresolved_count} awaiting review` : "none flagged"} icon={<AlertTriangle className="h-4 w-4" />} />
+        </div>
+      </section>
+
+      {/* 2. Is anything suspicious? */}
+      <section aria-label="Suspicious activity">
+        <SectionTitle title="Is anything suspicious?" sub="Unusual compared with your own behaviour — not a verdict" />
+        <div className="grid gap-4 lg:grid-cols-3">
+          <button onClick={() => go("review")} className={`group rounded-2xl border p-4 text-left transition hover:shadow-md ${fr.open_alerts + fr.open_pattern_alerts > 0 ? "border-rose-200/80 bg-gradient-to-br from-rose-50 to-white" : "border-slate-200/70 bg-white"}`}>
+            <div className="flex items-start justify-between"><span className="label">Active alerts</span><AlertTriangle className={`h-4 w-4 ${fr.open_alerts + fr.open_pattern_alerts > 0 ? "text-rose-500" : "text-slate-300"}`} /></div>
+            <p className="mt-2 text-4xl font-semibold tracking-tight">{fr.open_alerts + fr.open_pattern_alerts}</p>
+            <p className="mt-1 text-xs text-slate-500">{fr.open_alerts} transaction · {fr.open_pattern_alerts} pattern · {o.month_label}</p>
+            <p className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand-700">Review now <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></p>
+          </button>
+          <Card className="p-4">
+            <span className="label">High-risk transactions</span>
+            <div className="mt-2 flex items-baseline gap-3"><p className="text-4xl font-semibold tracking-tight">{fr.high + fr.critical}</p><p className="text-xs text-slate-500">this month</p></div>
+            <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px] text-slate-500">
+              <span><b className="block text-base" style={{ color: LEVEL_STYLE.Critical.hex }}>{fr.critical}</b>Critical</span>
+              <span><b className="block text-base" style={{ color: LEVEL_STYLE.High.hex }}>{fr.high}</b>High</span>
+              <span><b className="block text-base" style={{ color: LEVEL_STYLE.Medium.hex }}>{fr.medium}</b>Medium</span>
+            </div>
+          </Card>
+          <Card className="p-4">
+            <span className="label">Risk trend</span>
+            <ChartBox h={96}>
+              <ResponsiveContainer>
+                <AreaChart data={fr.trend_weekly.slice(-14)} margin={{ left: 0, right: 0, top: 6, bottom: 0 }}>
+                  <defs><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#f43f5e" stopOpacity={0.3} /><stop offset="100%" stopColor="#f43f5e" stopOpacity={0} /></linearGradient></defs>
+                  <Tooltip content={<ChartTooltip labelFmt={(l) => `Week of ${fmtShort(String(l))}`} />} />
+                  <XAxis dataKey="period" hide />
+                  <Area type="monotone" dataKey="max_risk" name="Peak risk" stroke="#f43f5e" strokeWidth={2} fill="url(#gr)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </ChartBox>
+            <p className="text-[11px] text-slate-400">Peak weekly risk, last 14 weeks</p>
+          </Card>
+        </div>
+      </section>
+
+      {/* 3. What's happening right now? */}
+      <section aria-label="Live monitoring">
+        <SectionTitle title="What's happening right now?" right={<button className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => go("live")}>Open live view <ArrowUpRight className="h-3.5 w-3.5" /></button>} />
+        <LiveMonitorCard />
+      </section>
+
+      {/* 4. What changed? */}
+      <section aria-label="What changed">
+        <SectionTitle title="What changed?" sub={`Compared with ${d.changes.spending.comparison}, and your behaviour over the last 30 days vs the 90 before`} />
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="p-4">
+            <span className="label">Spending vs previous month</span>
+            <p className="mt-2 text-2xl font-semibold tracking-tight">{inr(d.changes.spending.current)}</p>
+            <p className={`text-sm font-semibold ${(d.changes.spending.change_pct ?? 0) > 0 ? "text-rose-600" : "text-emerald-600"}`}>{d.changes.spending.change_pct === null ? "—" : `${d.changes.spending.change_pct > 0 ? "▲" : "▼"} ${Math.abs(d.changes.spending.change_pct).toFixed(0)}%`}<span className="ml-1 font-normal text-slate-500">vs {d.changes.spending.previous !== null ? inr(d.changes.spending.previous) : "—"}</span></p>
+          </Card>
+          <Card className="p-4">
+            <span className="label">Category changes</span>
+            <ul className="mt-2 space-y-2">
+              {d.changes.categories.slice(0, 4).map((c) => (
+                <li key={c.category} className="flex items-center justify-between gap-2 text-sm"><span className="truncate">{c.category}</span><span className={`tabular-nums font-semibold ${c.delta > 0 ? "text-rose-600" : "text-emerald-600"}`}>{c.delta > 0 ? "+" : "−"}{inr(Math.abs(c.delta))}{c.change_pct !== null && <span className="ml-1 text-[11px] font-medium text-slate-400">{c.change_pct > 0 ? "+" : ""}{c.change_pct.toFixed(0)}%</span>}</span></li>))}
+            </ul>
+          </Card>
+          <Card className="p-4">
+            <span className="label">Behavioural changes</span>
+            {d.changes.behaviour.length === 0 ? <p className="mt-3 text-sm text-slate-400">Needs ~4 months of history.</p> : (
+              <ul className="mt-2 space-y-2">
+                {d.changes.behaviour.filter((b) => b.notable).slice(0, 4).concat(d.changes.behaviour.filter((b) => !b.notable)).slice(0, 4).map((b) => (
+                  <li key={b.key} className="flex items-center justify-between gap-2 text-sm"><span className="truncate text-slate-700">{b.label}</span>
+                    <span className={`flex-none tabular-nums text-xs font-semibold ${b.notable ? "rounded-full bg-amber-50 px-2 py-0.5 text-amber-700" : "text-slate-400"}`}>{b.change_pct === null ? "new" : `${b.change_pct > 0 ? "+" : ""}${b.change_pct.toFixed(0)}%`}</span></li>))}
+              </ul>)}
+          </Card>
+        </div>
       </section>
 
       <section aria-label="Spending">

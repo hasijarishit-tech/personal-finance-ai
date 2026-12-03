@@ -18,6 +18,7 @@ import pandas as pd
 
 from ..domain import NormalisedTransaction
 from .categorizer import clean_merchant, infer_category, normalise_category
+from .validation import assert_no_credentials
 
 ALIASES = {
     "date": ["date", "transaction date", "txn date", "trans date", "value date", "posting date", "posted date", "booking date", "timestamp", "datetime", "date time"],
@@ -199,6 +200,7 @@ def normalise_batch(
     if not records:
         return [], [], ["No rows found"]
 
+    assert_no_credentials([k for k in records[0].keys() if not str(k).startswith("__")])
     mapping = map_columns(records[0].keys())
     if "date" not in mapping:
         raise NormalisationError("Could not find a date column (expected something like 'Date' or 'Transaction Date').")

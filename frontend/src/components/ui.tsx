@@ -76,7 +76,7 @@ export function StatCard({ label, value, sub, delta, invertDelta, icon, tone }: 
 }
 
 /** Semi-circular 0-100 gauge, coloured by risk band. */
-export function Gauge({ value, size = 160, label }: { value: number; size?: number; label?: string }) {
+export function Gauge({ value, size = 160, label, invert = false }: { value: number; size?: number; label?: string; invert?: boolean }) {
   const r = 52, cx = 70, cy = 70;
   const arc = (from: number, to: number) => {
     const a = (p: number) => Math.PI * (1 - p / 100);
@@ -85,7 +85,7 @@ export function Gauge({ value, size = 160, label }: { value: number; size?: numb
     return `M ${x(from)} ${y(from)} A ${r} ${r} 0 0 1 ${x(to)} ${y(to)}`;
   };
   const v = Math.max(0, Math.min(100, value));
-  const color = scoreColor(v);
+  const color = scoreColor(invert ? 100 - v : v);
   return (
     <svg width={size} height={size * 0.62} viewBox="0 0 140 88" role="img" aria-label={`${label ?? "Risk"} ${value} of 100`}>
       <path d={arc(0, 100)} fill="none" stroke="#e2e8f0" strokeWidth="11" strokeLinecap="round" />
@@ -113,6 +113,9 @@ export function FactorBars({ factors }: { factors: Factor[] }) {
           </div>
         </div>
       ))}
+      <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-sm font-semibold text-slate-900">
+        <span>Total risk score</span><span className="tabular-nums">{Math.round(factors.reduce((a, f) => a + f.points, 0))} / 100</span>
+      </div>
       <p className="text-[11px] text-slate-400">Solid bar = points added to the score · pale bar = how strongly this signal fired (0–100%).</p>
     </div>
   );
