@@ -129,7 +129,7 @@ transactions moved. All decisions are kept in `feedback_events` as labelled data
 
 The MVP has no bank connection. A *simulated* feed (`POST /api/stream/next`) and manual entry (`POST /api/transactions/simulate`) emit the same event shape as
 `POST /api/ingest/events`. Each event runs the pipeline above and returns the risk score, reasons, any alerts created and per-stage timings
-(typically 10–40 ms). The UI polls the simulator every ~7 s so the dashboard, feed and alert popups update continuously.
+(typically 15–150 ms locally). The UI polls the simulator every ~7 s so the dashboard, feed and alert popups update continuously.
 
 **How a legitimate financial API could connect later:** implement a `TransactionSource` (`ingestion/sources.py`) for the provider — a webhook route, a Kafka/SQS consumer,
 or an Account-Aggregator-style poller — that yields events with `date, amount, merchant, direction, id …`. Nothing downstream changes. Provider tokens belong in the
@@ -141,7 +141,7 @@ deployment's secret store; this app has no code path that accepts credentials, a
 * **Real-time banking integration is not implemented** — the feed is simulated and no bank credentials are handled.
 * **Public/synthetic data has limits** — the bundled sample is generated; reported precision/recall describe that data, not real-world performance.
 * **False positives are possible**, especially in the first weeks (scores are deliberately dampened until ~25 transactions / 21 days are seen) and for new merchants or trips.
-* Single user, no authentication, SQLite by default; categorisation is rule-based; confirming a large transaction raises the month-to-date pace seen by later transactions.
+* Single user, no authentication, SQLite by default (PostgreSQL via `PFAI_DATABASE_URL` is supported by design but not tested; needs `psycopg`); no frontend unit tests (type-check + production build only); categorisation is rule-based; confirming a large transaction raises the month-to-date pace seen by later transactions.
 
 ## Security & privacy
 
